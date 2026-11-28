@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.2
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.3
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -417,6 +417,20 @@ export function buildRuntimeScript(initialConfig = {}) {
   const LOWER_DICT = new Map(
     Object.entries(PAYLOAD.exactDict).map(([k, v]) => [k.toLowerCase(), v])
   );
+  function zhDuration(raw) {
+    return String(raw || '')
+      .replace(/(\\d+)\\s*days?\\b/gi, '$1 天')
+      .replace(/(\\d+)\\s*hours?\\b/gi, '$1 小时')
+      .replace(/(\\d+)\\s*minutes?\\b/gi, '$1 分钟')
+      .replace(/(\\d+)\\s*seconds?\\b/gi, '$1 秒')
+      .replace(/(\\d+)d\\b/gi, '$1 天')
+      .replace(/(\\d+)h\\b/gi, '$1 小时')
+      .replace(/(\\d+)m\\b/gi, '$1 分钟')
+      .replace(/,\\s*/g, ' ')
+      .replace(/\\s+/g, ' ')
+      .trim();
+  }
+
   const COMPILED_PATTERNS = [
     { re: /^(\\d+)\\s+files?\\s+changed$/i, fn: (_, n) => '已变更 ' + n + ' 个文件' },
     { re: /^(\\d+)\\s+tasks?\\s+running$/i, fn: (_, n) => n + ' 个任务运行中' },
@@ -444,6 +458,13 @@ export function buildRuntimeScript(initialConfig = {}) {
     { re: /^Turn (\\d+) of (\\d+)$/i, fn: (_, a, b) => '第 ' + a + ' / ' + b + ' 轮' },
     { re: /^Load older messages,\\s*showing (\\d+) of (\\d+)$/i, fn: (_, a, b) => '加载更早消息（当前显示 ' + a + ' / ' + b + ' 条）' },
     { re: /^Version\\s+([\\d.]+.*)$/i, fn: (_, v) => '版本 ' + v },
+    { re: /^(\\d+)%\\s+left$/i, fn: (_, n) => '剩余 ' + n + '%' },
+    { re: /^Resets in\\s+(.+)$/i, fn: (_, t) => '重置倒计时：' + zhDuration(t) },
+    { re: /^You have used some of your weekly limit,\\s*it will fully refresh in\\s+(.+?)\\.?$/i, fn: (_, t) => '已消耗部分每周额度，将在 ' + zhDuration(t) + ' 后完全刷新。' },
+    { re: /^You have used some of your 5-hour limit,\\s*it will fully refresh in\\s+(.+?)\\.?$/i, fn: (_, t) => '已消耗部分 5 小时额度，将在 ' + zhDuration(t) + ' 后完全刷新。' },
+    { re: /^Your plan:\\s*(.+)$/i, fn: (_, p) => '当前方案：' + p },
+    { re: /^Show (\\d+) breakdowns?$/i, fn: (_, n) => '展开 ' + n + ' 项明细' },
+    { re: /^Hide (\\d+) breakdowns?$/i, fn: (_, n) => '收起 ' + n + ' 项明细' },
     { re: /^Just now$/i, fn: () => '刚刚' },
     { re: /^Yesterday$/i, fn: () => '昨天' },
     { re: /^Today$/i, fn: () => '今天' },
@@ -455,10 +476,10 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   function isCodeLike(text) {
     const s = text.trim();
-    if (!s || s.length > 96) return true;
+    if (!s || s.length > 260) return true;
     if (/^https?:\\/\\//i.test(s)) return true;
     if (/^[A-Za-z]:\\\\/.test(s) || /^\\/[\\w.-]+\\//.test(s)) return true;
-    if (/[{}();=<>\`\\\\|]/.test(s)) return true;
+    if (/[{};=<>\`\\\\|]/.test(s)) return true;
     if (/^[\\w-]+\\.(ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|go|rs|sh|ps1|yaml|yml)$/i.test(s)) return true;
     if (/^[a-z]+([A-Z][a-z0-9]+)+$/.test(s)) return true;
     if (/^[a-z0-9]+_[a-z0-9_]+$/.test(s)) return true;
@@ -2853,14 +2874,14 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击右侧即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.6.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.6.3' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('热更新 v' + updateState.latestVersion) : '检查更新');
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6.2</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6.3</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="grid">' + cardsHtml + '</div>' +
@@ -2943,7 +2964,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.6.2')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.6.3')));
       }
     });
   }
@@ -2970,7 +2991,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.6.2</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.6.3</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -3239,7 +3260,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.6.2',
+    version: '3.6.3',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -3366,7 +3387,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.6.2',
+    version: '3.6.3',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

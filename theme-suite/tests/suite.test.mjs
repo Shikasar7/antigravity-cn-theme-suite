@@ -119,6 +119,19 @@ test('中文 UI 翻译准确匹配且严格保护代码、路径、URL 与标识
   assert.equal(translateUiString('Load older messages'), '加载更早消息');
   assert.equal(translateUiString('Explored 5 files'), '已查阅 5 个文件');
   assert.equal(translateUiString('Show thinking'), '展开思考过程');
+  assert.equal(translateUiString('Compact'), '压缩');
+  assert.equal(translateUiString('Plan'), '订阅方案');
+  assert.equal(translateUiString('Models & Usage'), '模型与用量');
+  assert.equal(translateUiString('56% left'), '剩余 56%');
+  assert.equal(translateUiString('Resets in 6d 1h'), '重置倒计时：6 天 1 小时');
+  assert.equal(
+    translateUiString('You have used some of your 5-hour limit, it will fully refresh in 2 hours, 24 minutes.'),
+    '已消耗部分 5 小时额度，将在 2 小时 24 分钟 后完全刷新。',
+  );
+  assert.equal(
+    translateUiString('Attach a screenshot (optional)'),
+    '附加截图（可选）',
+  );
 
   // 严格保护代码类字符串不误翻
   const protectedSamples = [
