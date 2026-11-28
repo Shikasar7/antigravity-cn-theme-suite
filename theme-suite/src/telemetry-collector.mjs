@@ -5,7 +5,7 @@
  * 1. 当前会话精确上下文（最新 PLANNER_RESPONSE 的 input_tokens + cache_read_tokens + output_tokens）
  * 2. 真实 Prompt 缓存命中率（最新轮次 & 整场会话累计）与缓存节省 Token 数
  * 3. 真实采样模型 ID、响应速率估算（TPS tok/s）与三段上下文光谱拆解（System / Conversation / Tools）
- * 4. 跨会话 5 小时滚动窗口三大模型池消耗与倒计时重置追踪 + 28 天活跃轨迹热力图
+ * 4. 跨会话 5 小时滚动窗口三大模型池消耗与倒计时重置追踪 + 28 天异界远征历与冒险者阶位
  * 5. 本地轨迹缓存体积统计 & 安全清理 scratch/ 临时文件（绝不触碰用户对话与产物）
  */
 
@@ -15,6 +15,38 @@ import os from 'node:os';
 
 const DEFAULT_CONTEXT_WINDOW = 512000;
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
+
+// 异世界冒险者公会阶位表（完全基于本机真实累计新 Token 折算经验与等级）
+const ADVENTURE_RANKS = [
+  { minLv: 90, rank: 'SSS', title: '创世神话', color: '#F43F5E' },
+  { minLv: 70, rank: 'SS', title: '深渊咏唱者', color: '#EC4899' },
+  { minLv: 50, rank: 'S', title: '星界破晓者', color: '#F59E0B' },
+  { minLv: 35, rank: 'A', title: '绯红大贤者', color: '#EF4444' },
+  { minLv: 25, rank: 'B', title: '黄金讨伐者', color: '#EAB308' },
+  { minLv: 16, rank: 'C', title: '秘银秘术师', color: '#A78BFA' },
+  { minLv: 10, rank: 'D', title: '白银剑士', color: '#38BDF8' },
+  { minLv: 5, rank: 'E', title: '青铜旅人', color: '#34D399' },
+  { minLv: 1, rank: 'F', title: '见习冒险者', color: '#94A3B8' },
+];
+
+export function computeAdventureRank(totalNewTokens) {
+  const xp = Math.max(0, Number(totalNewTokens) || 0);
+  const level = Math.max(1, Math.floor(Math.sqrt(xp / 12000)) + 1);
+  const curBase = (level - 1) * (level - 1) * 12000;
+  const nextBase = level * level * 12000;
+  const expPct = Math.min(
+    99,
+    Math.max(0, Math.round(((xp - curBase) / Math.max(1, nextBase - curBase)) * 100)),
+  );
+  const tier = ADVENTURE_RANKS.find((t) => level >= t.minLv) || ADVENTURE_RANKS[ADVENTURE_RANKS.length - 1];
+  return {
+    level,
+    rank: tier.rank,
+    title: tier.title,
+    color: tier.color,
+    expPct,
+  };
+}
 
 // 5h 滚动参考预算池（用于直观展示余量进度条；用户可在面板内随时一键打开官方 View Usage 对照）
 const POOL_BUDGETS = {
@@ -295,7 +327,7 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
         totalTokens: 0,
         totalMessages: 0,
         totalCachedTokens: 0,
-        booksEquivalent: 0,
+        adventure: computeAdventureRank(0),
         streakDays: 0,
         topModel: '',
         heatmap: [],
@@ -467,7 +499,7 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       totalNewTokens,
       totalMessages,
       totalCachedTokens,
-      booksEquivalent: Number((totalNewTokens / 120000).toFixed(1)),
+      adventure: computeAdventureRank(totalNewTokens),
       streakDays,
       topModel,
       topModelDisplay: formatModelDisplay(topModel),

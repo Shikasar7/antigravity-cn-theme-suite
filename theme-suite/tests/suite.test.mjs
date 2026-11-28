@@ -24,7 +24,7 @@ import {
   bundleLocalHtmlForPreview,
 } from '../src/native-bridge.mjs';
 import { buildOpticalPageCss, getOpticalShadowCss } from '../src/optical-module.mjs';
-import { collectTelemetry, cleanScratchCache } from '../src/telemetry-collector.mjs';
+import { collectTelemetry, cleanScratchCache, computeAdventureRank } from '../src/telemetry-collector.mjs';
 import {
   compareSemver,
   parseChecksumsText,
@@ -93,6 +93,10 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /onEffortTrackPointerMove/);
   assert.match(runtimeSrc, /onEffortTrackPointerUp/);
   assert.match(runtimeSrc, /effortInternalEscape/);
+  assert.match(runtimeSrc, /异界远征历/);
+  assert.match(runtimeSrc, /冒险日志/);
+  assert.match(runtimeSrc, /契约伙伴/);
+  assert.doesNotMatch(runtimeSrc, /相当于写下/);
   assert.match(getOpticalShadowCss(), /\.effort-track\.dragging/);
 
   assert.equal(buildThemeCss('native'), '');
@@ -277,6 +281,10 @@ test('本地全息遥测采集器：真实解析缓存命中、上下文三段�
     const proPool = snap.pools.find((p) => p.id === 'geminiPro');
     assert.ok(proPool && proPool.calls5h === 2 && proPool.remainingPct < 100);
     assert.equal(snap.storage.scratchFiles, 1);
+    assert.ok(snap.trajectory.adventure && snap.trajectory.adventure.level >= 1);
+    assert.equal(computeAdventureRank(0).rank, 'F');
+    assert.equal(computeAdventureRank(5_000_000).rank, 'C');
+    assert.equal(computeAdventureRank(120_000_000).rank, 'SSS');
 
     const cleaned = cleanScratchCache({ brainDir: tmpBrain });
     assert.equal(cleaned.ok, true);

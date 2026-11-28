@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.3
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.4
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -682,7 +682,17 @@ export function buildRuntimeScript(initialConfig = {}) {
       { id: 'geminiFlash', label: 'Gemini Flash', color: '#58C4DC', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY' },
       { id: 'claude', label: 'Claude Pool', color: '#5E9EFF', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY' },
     ],
-    trajectory: { sessions: 0, totalTokens: 0, totalNewTokens: 0, totalMessages: 0, totalCachedTokens: 0, booksEquivalent: 0, streakDays: 0, topModelDisplay: '', heatmap: [] },
+    trajectory: {
+      sessions: 0,
+      totalTokens: 0,
+      totalNewTokens: 0,
+      totalMessages: 0,
+      totalCachedTokens: 0,
+      adventure: { level: 1, rank: 'F', title: '见习冒险者', color: '#94A3B8', expPct: 0 },
+      streakDays: 0,
+      topModelDisplay: '',
+      heatmap: [],
+    },
     storage: { totalMb: 0, scratchMb: 0, scratchFiles: 0 },
     isStreaming: false,
   };
@@ -2661,16 +2671,25 @@ export function buildRuntimeScript(initialConfig = {}) {
     let rightHtml = '';
     if (vialTab === 'activity') {
       const tr = telemetry.trajectory || {};
+      const adv = tr.adventure || { level: 1, rank: 'F', title: '见习冒险者', color: '#94A3B8', expPct: 0 };
+      const streakLabel = (tr.streakDays || 0) > 0 ? ('连战 ' + tr.streakDays + ' 日') : '营地休整';
       const cells = (tr.heatmap || []).map((c) =>
-        '<span class="hm-cell l' + c.level + '" title="' + esc(c.date) + ' · ' + c.count + ' 步"></span>'
+        '<span class="hm-cell l' + c.level + '" title="' + esc(c.date) + ' · 行动 ' + c.count + ' 回合"></span>'
       ).join('');
       rightHtml =
         '<div class="holo-box">' +
-          '<div class="holo-row"><span style="color:var(--d-muted);">近 28 天活跃轨迹</span><span class="pill-badge">连续 ' + (tr.streakDays || 0) + ' 天</span></div>' +
-          '<div class="heatmap-grid">' + (cells || '<span class="row-sub">暂无本地轨迹记录</span>') + '</div>' +
-          '<div class="milestone-hero">相当于写下 ' + (tr.booksEquivalent || 0) + ' 本书</div>' +
-          '<div class="milestone-sub">累计处理 ' + formatCompactNum(tr.totalTokens) + ' Tokens（缓存命中省下 ' + formatCompactNum(tr.totalCachedTokens) + '）· ' + (tr.totalMessages || 0) + ' 条消息 · ' + (tr.sessions || 0) + ' 个会话</div>' +
-          (tr.topModelDisplay ? '<div class="holo-kv-strip"><span>主力模型</span><strong>' + esc(tr.topModelDisplay) + '</strong></div>' : '') +
+          '<div class="holo-row"><span style="color:var(--d-muted);">✦ 异界远征历 · 近 28 日</span><span class="pill-badge">' + streakLabel + '</span></div>' +
+          '<div class="heatmap-grid">' + (cells || '<span class="row-sub">尚未踏出新手村</span>') + '</div>' +
+          '<div class="adv-hero-row">' +
+            '<div class="milestone-hero"><span class="adv-lv">Lv.' + (adv.level || 1) + '</span><span>' + esc(adv.title || '见习冒险者') + '</span></div>' +
+            '<span class="adv-rank-badge" style="color:' + esc(adv.color || '#A78BFA') + ';">RANK ' + esc(adv.rank || 'F') + '</span>' +
+          '</div>' +
+          '<div class="adv-exp-row">' +
+            '<div class="adv-exp-track"><div class="adv-exp-fill" style="width:' + Math.max(4, adv.expPct || 0) + '%;background:' + esc(adv.color || '#A78BFA') + ';color:' + esc(adv.color || '#A78BFA') + ';"></div></div>' +
+            '<span class="adv-exp-text">EXP ' + (adv.expPct || 0) + '% → Lv.' + ((adv.level || 1) + 1) + '</span>' +
+          '</div>' +
+          '<div class="milestone-sub">累计咏唱 ' + formatCompactNum(tr.totalTokens) + ' 魔力（共鸣减耗 ' + formatCompactNum(tr.totalCachedTokens) + '）· ' + (tr.totalMessages || 0) + ' 回合 · ' + (tr.sessions || 0) + ' 场委托</div>' +
+          (tr.topModelDisplay ? '<div class="holo-kv-strip"><span>契约伙伴</span><strong>' + esc(tr.topModelDisplay) + '</strong></div>' : '') +
         '</div>';
     } else {
       const poolsHtml = (telemetry.pools || []).map((p) =>
@@ -2717,7 +2736,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       '<div class="holo-top">' +
         '<div class="holo-tabs">' +
           '<button type="button" class="holo-tab' + (vialTab === 'quota' ? ' active' : '') + '" data-holo-tab="quota">遥测与配额</button>' +
-          '<button type="button" class="holo-tab' + (vialTab === 'activity' ? ' active' : '') + '" data-holo-tab="activity">活跃轨迹</button>' +
+          '<button type="button" class="holo-tab' + (vialTab === 'activity' ? ' active' : '') + '" data-holo-tab="activity">冒险日志</button>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:5px;">' +
           '<button type="button" class="mini-act-btn" data-holo-act="open-effort">✦ 推理:' + effInfo.levelObj.label + '</button>' +
@@ -2874,14 +2893,14 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击右侧即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.6.3' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.6.4' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('热更新 v' + updateState.latestVersion) : '检查更新');
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6.3</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6.4</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="grid">' + cardsHtml + '</div>' +
@@ -2964,7 +2983,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.6.3')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.6.4')));
       }
     });
   }
@@ -2991,7 +3010,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.6.3</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.6.4</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -3260,7 +3279,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.6.3',
+    version: '3.6.4',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -3387,7 +3406,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.6.3',
+    version: '3.6.4',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

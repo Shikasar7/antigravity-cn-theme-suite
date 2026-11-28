@@ -583,7 +583,7 @@ export function getOpticalShadowCss() {
       box-shadow: 0 0 10px currentColor;
     }
 
-    /* 28 天活跃轨迹热力图 */
+    /* 28 天异界远征历与冒险者阶位卡 */
     .heatmap-grid {
       display: grid;
       grid-template-columns: repeat(14, 1fr);
@@ -602,11 +602,65 @@ export function getOpticalShadowCss() {
     .hm-cell.l2 { background: rgba(139, 92, 246, 0.50); }
     .hm-cell.l3 { background: rgba(167, 139, 250, 0.74); }
     .hm-cell.l4 { background: #C4B5FD; box-shadow: 0 0 8px rgba(196, 181, 253, 0.55); }
+    .adv-hero-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
     .milestone-hero {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
       letter-spacing: -0.01em;
       color: var(--d-fg);
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .adv-lv {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--d-accent);
+    }
+    .adv-rank-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      border: 1px solid currentColor;
+      background: rgba(255, 255, 255, 0.04);
+      flex-shrink: 0;
+    }
+    .adv-exp-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 2px;
+    }
+    .adv-exp-track {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--d-hover);
+      overflow: hidden;
+    }
+    .adv-exp-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 8px currentColor;
+    }
+    .adv-exp-text {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10px;
+      color: var(--d-muted);
+      white-space: nowrap;
     }
     .milestone-sub {
       font-size: 11px;
