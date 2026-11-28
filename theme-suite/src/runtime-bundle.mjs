@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.6.1
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -901,6 +901,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       for (const r of instantRoots) {
         if (document.contains(r)) applyI18nSubtree(r);
       }
+    }
+    if (instantRoots.length > 0 || mutations.some((m) => m.target && m.target.closest && m.target.closest('[data-testid="title-menu-bar"]'))) {
+      injectTitleMenuUpdateOption();
     }
 
     if (pendingRoots.size > 0 && !mutationTimer) {
@@ -2850,14 +2853,14 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击右侧即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.6.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.6.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('热更新 v' + updateState.latestVersion) : '检查更新');
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.6.1</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="grid">' + cardsHtml + '</div>' +
@@ -2903,6 +2906,83 @@ export function buildRuntimeScript(initialConfig = {}) {
         '<button type="button" class="util-btn" data-action="inspect-vars">复制页面 CSS 变量</button>' +
       '</div>' +
       '<div class="row-sub" style="line-height:1.45;">提示：划选英文段落可一键双语对照翻译；右上角系统按钮在「系统设置 → 外观设置」同步选深/浅色即可融合。</div>';
+  }
+
+  function runSuiteUpdateAction(opts = {}) {
+    if (updateState.busy) return;
+    if (!hasNativeBridge()) {
+      showToast('本地守护桥接未连接，请通过守护进程启动后检查更新');
+      return;
+    }
+    const doApply = Boolean(opts.forceApply || updateState.hasUpdate);
+    updateState = Object.assign({}, updateState, { busy: true, error: '' });
+    renderDock();
+    showToast(doApply ? ('正在下载并验签热更新 v' + (updateState.latestVersion || '') + '...') : '正在连接 GitHub Releases 检查套件更新...');
+    callNativeBridge(doApply ? 'apply-update' : 'check-update', {}).then((res) => {
+      if (!res || !res.ok) {
+        updateState = { busy: false, checked: true, hasUpdate: false, latestVersion: '', error: (res && res.error) || '检查失败' };
+        renderDock();
+        showToast('更新检查失败：' + updateState.error);
+        return;
+      }
+      if (doApply) {
+        updateState = { busy: false, checked: true, hasUpdate: false, latestVersion: res.toVersion || '', error: '' };
+        renderDock();
+        showToast(res.updated ? ('已热更新至 v' + res.toVersion + '，正在无感刷新窗口...') : (res.message || '已是最新版本'));
+      } else {
+        updateState = {
+          busy: false,
+          checked: true,
+          hasUpdate: Boolean(res.hasUpdate),
+          latestVersion: res.latestVersion || res.currentVersion || '',
+          error: '',
+        };
+        if (res.hasUpdate && opts.openPanelOnUpdate) {
+          vialCardOpen = false;
+          effortCardOpen = false;
+          panelOpen = true;
+        }
+        renderDock();
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.6.1')));
+      }
+    });
+  }
+
+  function injectTitleMenuUpdateOption() {
+    const bar = document.querySelector('[data-testid="title-menu-bar"]');
+    if (!bar) return;
+    const pop = bar.querySelector('.border-menu-border');
+    if (!pop || pop.querySelector('[data-agy-injected="title-menu-suite-update"]')) return;
+    const txt = (pop.innerText || '').trim();
+    // 仅挂载在左上角「Antigravity」应用主菜单（包含版本/检查更新），避免干扰工作区/视图/窗口菜单
+    if (!/(版本|Version|检查更新|Check for Updates)/i.test(txt)) return;
+
+    isUpdatingInjected = true;
+    try {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-agy-injected', 'title-menu-suite-update');
+      wrap.setAttribute('data-agy-no-i18n', '1');
+      wrap.style.cssText = 'margin-top:4px;padding-top:4px;border-top:1px solid var(--border, rgba(128,128,128,0.22));';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('data-testid', 'title-menu-bar-option');
+      btn.className = 'w-full px-3 py-1.5 text-left transition-colors flex justify-between items-center duration-100 select-none outline-none cursor-pointer hover:bg-secondary';
+      const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
+      btn.innerHTML =
+        '<span>' + labelTxt + '</span>' +
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.6.1</span>';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const firstTrigger = bar.querySelector('button');
+        if (firstTrigger) firstTrigger.click();
+        runSuiteUpdateAction({ openPanelOnUpdate: true });
+      });
+      wrap.appendChild(btn);
+      pop.appendChild(wrap);
+    } finally {
+      isUpdatingInjected = false;
+    }
   }
 
   function syncAndRender(toastMsg) {
@@ -2990,37 +3070,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       showToast(state.autoUpdate ? '已开启 GitHub 自动热更新' : '已关闭后台自动热更新');
     } else if (action === 'check-update') {
-      if (updateState.busy) return;
-      if (!hasNativeBridge()) {
-        showToast('本地守护桥接未连接，请通过守护进程启动后检查更新');
-        return;
-      }
-      const doApply = Boolean(updateState.hasUpdate);
-      updateState = Object.assign({}, updateState, { busy: true, error: '' });
-      renderDock();
-      callNativeBridge(doApply ? 'apply-update' : 'check-update', {}).then((res) => {
-        if (!res || !res.ok) {
-          updateState = { busy: false, checked: true, hasUpdate: false, latestVersion: '', error: (res && res.error) || '检查失败' };
-          renderDock();
-          showToast('更新检查失败：' + updateState.error);
-          return;
-        }
-        if (doApply) {
-          updateState = { busy: false, checked: true, hasUpdate: false, latestVersion: res.toVersion || '', error: '' };
-          renderDock();
-          showToast(res.updated ? ('已热更新至 v' + res.toVersion + '，正在无感刷新窗口...') : (res.message || '已是最新版本'));
-        } else {
-          updateState = {
-            busy: false,
-            checked: true,
-            hasUpdate: Boolean(res.hasUpdate),
-            latestVersion: res.latestVersion || res.currentVersion || '',
-            error: '',
-          };
-          renderDock();
-          showToast(res.hasUpdate ? ('发现新版本 v' + res.latestVersion + '，点击按钮立即热更新') : ('已是最新版本 v' + (res.currentVersion || '3.6.0')));
-        }
-      });
+      runSuiteUpdateAction({ openPanelOnUpdate: false });
     } else if (action === 'cycle-corner') {
       const order = ['bottom-right', 'top-right', 'bottom-left'];
       state.dockCorner = order[(order.indexOf(state.dockCorner) + 1) % order.length];
@@ -3189,7 +3239,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.6.0',
+    version: '3.6.1',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -3316,7 +3366,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.6.0',
+    version: '3.6.1',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '3.6.0',
+  [string]$Version = '3.6.1',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 

@@ -33,6 +33,8 @@ export async function listPageTargets({ host = '127.0.0.1', port = 9222, timeout
         if (t.type !== 'page' && t.type !== 'webview') return false;
         const pageUrl = String(t.url || '');
         if (pageUrl.startsWith('devtools://') || pageUrl.startsWith('chrome-extension://') || pageUrl.startsWith('data:')) return false;
+        // 跳过内置浏览器打开的外部第三方网站，仅挂载 Antigravity 客户端窗口
+        if (/^https?:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(pageUrl)) return false;
         return true;
       });
     } catch (err) {
