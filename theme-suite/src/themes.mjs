@@ -123,7 +123,7 @@ export const THEMES = {
       glassHighlight: 'rgba(255, 255, 255, 0.18)',
       scrim: 'rgba(0, 0, 0, 0.66)',
       card: 'rgba(17, 18, 22, 0.80)',
-      popover: 'rgba(14, 15, 18, 0.90)',
+      popover: 'rgba(12, 13, 17, 0.97)',
       muted: 'rgba(255, 255, 255, 0.06)',
       input: 'rgba(15, 16, 20, 0.82)',
       codeBg: 'rgba(8, 9, 11, 0.86)',
@@ -218,26 +218,33 @@ export const THEMES = {
         border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
       }
 
-      /* 气泡、圆角输入框与卡片：黑曜拉丝银边玻璃 */
+      /* 气泡、圆角输入框与卡片：黑曜拉丝银边玻璃（严格排除弹出菜单/浮层/对话框，杜绝透底重影） */
       html[data-agy-suite-theme="midnight"] .agy-user-bubble,
       html[data-agy-suite-theme="midnight"] .surface-composer-card,
-      html[data-agy-suite-theme="midnight"] .surface-opaque,
-      html[data-agy-suite-theme="midnight"] .bg-card,
+      html[data-agy-suite-theme="midnight"] .surface-opaque:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="midnight"] .bg-card:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
       html[data-agy-suite-theme="midnight"] [data-testid="user-message-bubble"] {
-        background: linear-gradient(180deg, rgba(24, 25, 30, 0.80) 0%, rgba(14, 15, 18, 0.82) 100%) !important;
+        background: linear-gradient(180deg, rgba(24, 25, 30, 0.84) 0%, rgba(14, 15, 18, 0.88) 100%) !important;
         backdrop-filter: blur(22px) saturate(110%) !important;
         -webkit-backdrop-filter: blur(22px) saturate(110%) !important;
         border: 1px solid rgba(255, 255, 255, 0.13) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.42) !important;
       }
 
-      /* 弹窗与下拉菜单 */
+      /* 弹窗、下拉菜单与二级浮层：高遮罩深黑曜底（97% 不透明 + 24px 磨砂），杜绝文字重影 */
       html[data-agy-suite-theme="midnight"] [role="menu"],
+      html[data-agy-suite-theme="midnight"] [role="menu"].bg-card,
+      html[data-agy-suite-theme="midnight"] .agy-overlay,
+      html[data-agy-suite-theme="midnight"] .agy-overlay.bg-card,
       html[data-agy-suite-theme="midnight"] [role="dialog"],
-      html[data-agy-suite-theme="midnight"] [role="listbox"] {
-        background: rgba(12, 13, 16, 0.90) !important;
+      html[data-agy-suite-theme="midnight"] [aria-modal="true"],
+      html[data-agy-suite-theme="midnight"] [role="listbox"],
+      html[data-agy-suite-theme="midnight"] [data-testid="title-menu-bar"] .border-menu-border {
+        background: rgba(12, 13, 17, 0.97) !important;
         backdrop-filter: blur(24px) !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        -webkit-backdrop-filter: blur(24px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.68) !important;
       }
 
       /* 激活导航银色极细亮条 */
@@ -573,7 +580,7 @@ export const THEMES = {
       glassHighlight: 'rgba(255, 255, 255, 0.26)',
       scrim: 'rgba(5, 10, 16, 0.46)',
       card: 'rgba(255, 255, 255, 0.095)',
-      popover: 'rgba(15, 22, 30, 0.84)',
+      popover: 'rgba(14, 22, 32, 0.96)',
       muted: 'rgba(255, 255, 255, 0.07)',
       input: 'rgba(255, 255, 255, 0.09)',
       codeBg: 'rgba(8, 13, 20, 0.66)',
@@ -690,8 +697,8 @@ export const THEMES = {
 
       html[data-agy-suite-theme="storm-glass"] .agy-user-bubble,
       html[data-agy-suite-theme="storm-glass"] .surface-composer-card,
-      html[data-agy-suite-theme="storm-glass"] .surface-opaque:not(.border-menu-border),
-      html[data-agy-suite-theme="storm-glass"] .bg-card:not(.border-menu-border),
+      html[data-agy-suite-theme="storm-glass"] .surface-opaque:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="storm-glass"] .bg-card:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
       html[data-agy-suite-theme="storm-glass"] [data-testid="user-message-bubble"] {
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.115) 0%, rgba(255, 255, 255, 0.075) 100%) !important;
         backdrop-filter: blur(28px) saturate(165%) !important;
@@ -710,17 +717,21 @@ export const THEMES = {
         animation: agyGlassSheen 1.15s cubic-bezier(0.22, 0.61, 0.36, 1) 0.45s 1 both;
       }
 
-      /* 弹窗与左上角下拉菜单：干净高透深雾磨砂玻璃 + 圆角 */
+      /* 弹窗、二级子菜单与左上角下拉菜单：96% 高遮罩深雾磨砂玻璃，保证文字 100% 清晰零重影 */
       html[data-agy-suite-theme="storm-glass"] [role="menu"],
+      html[data-agy-suite-theme="storm-glass"] [role="menu"].bg-card,
+      html[data-agy-suite-theme="storm-glass"] .agy-overlay,
+      html[data-agy-suite-theme="storm-glass"] .agy-overlay.bg-card,
       html[data-agy-suite-theme="storm-glass"] [role="dialog"],
+      html[data-agy-suite-theme="storm-glass"] [aria-modal="true"],
       html[data-agy-suite-theme="storm-glass"] [role="listbox"],
       html[data-agy-suite-theme="storm-glass"] [data-testid="title-menu-bar"] .border-menu-border {
-        background: rgba(16, 24, 34, 0.88) !important;
+        background: rgba(14, 22, 32, 0.96) !important;
         backdrop-filter: blur(28px) saturate(160%) !important;
         -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        border: 1px solid rgba(255, 255, 255, 0.20) !important;
         border-radius: 12px !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 16px 40px rgba(0, 0, 0, 0.42) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 18px 44px rgba(0, 0, 0, 0.54) !important;
       }
 
       /* 激活会话项：Apple 轻盈磨砂白胶囊 */
@@ -1045,8 +1056,8 @@ export const THEMES = {
       }
 
       /* 通用宣纸卡片：锐利棱角 + 1.5px 极黑实框 + 硬核实体偏移阴影 */
-      html[data-agy-suite-theme="crimson-ink"] .surface-opaque:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]),
-      html[data-agy-suite-theme="crimson-ink"] .bg-card:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]) {
+      html[data-agy-suite-theme="crimson-ink"] .surface-opaque:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="crimson-ink"] .bg-card:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]) {
         background: #F5F4EE !important;
         border: 1.5px solid #0C0C0E !important;
         border-radius: 3px !important;
@@ -1254,7 +1265,9 @@ export function buildCoreLayoutCss(theme) {
   const efHighAccent = isLight ? '#0369A1' : '#38BDF8';
   const efMedAccent = isLight ? '#475569' : '#94A3B8';
   const ctxTrackBg = isLight ? 'rgba(24, 28, 36, 0.10)' : 'rgba(255, 255, 255, 0.11)';
-  const menuPopBg = isLight ? t.popover : (theme.id === 'storm-glass' ? 'rgba(16, 24, 34, 0.88)' : t.popover);
+  const menuPopBg = isLight
+    ? t.popover
+    : (theme.id === 'storm-glass' ? 'rgba(14, 22, 32, 0.96)' : (theme.id === 'midnight' ? 'rgba(12, 13, 17, 0.97)' : t.popover));
   return `
 /* 全局层叠、圆角输入框与柔和侧栏基础修复（始终生效，不受光学档位关闭影响） */
 ${sel} .agy-shell > .shrink-0.flex.bg-sidebar,
@@ -1283,7 +1296,13 @@ ${sel} [data-testid="title-menu-bar"] .border-menu-border {
 }
 
 ${sel} [data-testid="title-menu-bar"] .border-menu-border,
-${sel} [role="menu"] {
+${sel} [role="menu"],
+${sel} [role="menu"].bg-card,
+${sel} .agy-overlay,
+${sel} .agy-overlay.bg-card,
+${sel} [role="listbox"],
+${sel} [role="dialog"],
+${sel} [aria-modal="true"] {
   background: ${menuPopBg} !important;
   border: 1px solid ${t.cardBorder} !important;
   border-radius: 12px !important;
@@ -1291,6 +1310,7 @@ ${sel} [role="menu"] {
 }
 
 ${sel} [role="menu"],
+${sel} .agy-overlay,
 ${sel} [data-radix-popper-content-wrapper] {
   z-index: 200 !important;
 }
@@ -1300,8 +1320,8 @@ ${sel} .agy-inset-shell {
   z-index: 1;
 }
 
-/* 左侧会话栏：消除嵌套 .bg-sidebar 重复叠底与僵硬灰框，统一柔和 Apple 胶囊风格 */
-${sel} .bg-sidebar .bg-sidebar {
+/* 左侧会话栏：消除嵌套 .bg-sidebar 重复叠底与僵硬灰框（严禁命中顶栏下拉菜单 .border-menu-border 与 [role="menu"]） */
+${sel} .bg-sidebar .bg-sidebar:not(.border-menu-border):not([role="menu"]) {
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

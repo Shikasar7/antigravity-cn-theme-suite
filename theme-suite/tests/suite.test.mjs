@@ -67,6 +67,9 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(stormCss, /position:\s*absolute\s*!important/);
   const stormNoComments = stormCss.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(stormNoComments, /\.surface-opaque[^{]*\{[^}]*position:\s*relative/);
+  assert.match(stormNoComments, /\.bg-sidebar\s+\.bg-sidebar:not\(\.border-menu-border\)/);
+  assert.match(stormNoComments, /\.agy-overlay\.bg-card/);
+  assert.match(stormNoComments, /rgba\(14,\s*22,\s*32,\s*0\.96\)/);
   assert.doesNotMatch(stormCss, /url\("data:image\/jpeg/);
 
   const crimsonCss = buildThemeCss('crimson-ink');
