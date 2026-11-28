@@ -205,6 +205,135 @@ async function translateSelectedText(text, targetLang = 'zh-CN') {
   }
 }
 
+const EXPLORER_FOREGROUND_PS = [
+  "$targetDir = [string]$env:AGY_REVEAL_DIR",
+  "$targetDir = $targetDir.TrimEnd('\\').ToLowerInvariant()",
+  "Add-Type -TypeDefinition @'",
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  'using System.Threading;',
+  'public static class AgyWinTop {',
+  '  [StructLayout(LayoutKind.Sequential)] public struct MSG {',
+  '    public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public int ptX; public int ptY;',
+  '  }',
+  '  [DllImport("user32.dll")] public static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max, uint remove);',
+  '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);',
+  '  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);',
+  '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
+  '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);',
+  '  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();',
+  '  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);',
+  '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
+  '  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);',
+  '  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);',
+  '  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);',
+  '  [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);',
+  '  public static string Activate(IntPtr hWnd) {',
+  '    if (hWnd == IntPtr.Zero) return "zero";',
+  '    MSG msg; PeekMessage(out msg, IntPtr.Zero, 0, 0, 0);',
+  '    if (IsIconic(hWnd)) ShowWindow(hWnd, 9); else ShowWindow(hWnd, 5);',
+  '    IntPtr fgBefore = GetForegroundWindow();',
+  '    bool setOk = false;',
+  '    for (int attempt = 0; attempt < 4; attempt++) {',
+  '      IntPtr fg = GetForegroundWindow();',
+  '      if (fg == hWnd) { setOk = true; break; }',
+  '      uint fgPid = 0, tPid = 0;',
+  '      uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out fgPid) : 0;',
+  '      uint tgtTid = GetWindowThreadProcessId(hWnd, out tPid);',
+  '      uint curTid = GetCurrentThreadId();',
+  '      bool a1 = false, a2 = false;',
+  '      try {',
+  '        if (fgTid != 0 && fgTid != curTid) a1 = AttachThreadInput(curTid, fgTid, true);',
+  '        if (fgTid != 0 && tgtTid != 0 && tgtTid != fgTid) a2 = AttachThreadInput(tgtTid, fgTid, true);',
+  '        keybd_event(0x12, 0x38, 0x0001, UIntPtr.Zero);',
+  '        SetWindowPos(hWnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);',
+  '        SetWindowPos(hWnd, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);',
+  '        BringWindowToTop(hWnd);',
+  '        setOk = SetForegroundWindow(hWnd);',
+  '        SwitchToThisWindow(hWnd, true);',
+  '        keybd_event(0x12, 0x38, 0x0001 | 0x0002, UIntPtr.Zero);',
+  '      } finally {',
+  '        if (a2) AttachThreadInput(tgtTid, fgTid, false);',
+  '        if (a1) AttachThreadInput(curTid, fgTid, false);',
+  '      }',
+  '      if (GetForegroundWindow() == hWnd) { setOk = true; break; }',
+  '      Thread.Sleep(65);',
+  '    }',
+  '    IntPtr fgAfter = GetForegroundWindow();',
+  '    return string.Format("ok={0} hw={1} fgBefore={2} fgAfter={3}", setOk || fgAfter == hWnd, hWnd, fgBefore, fgAfter);',
+  '  }',
+  '}',
+  "'@",
+  "$shell = New-Object -ComObject Shell.Application",
+  "$found = [IntPtr]::Zero",
+  "for ($i = 0; $i -lt 32; $i++) {",
+  "  if ($i -gt 0) { Start-Sleep -Milliseconds 80 }",
+  "  $matched = [IntPtr]::Zero",
+  "  foreach ($w in @($shell.Windows())) {",
+  "    try {",
+  "      $hw = [IntPtr][int64]$w.HWND",
+  "      if ($hw -eq [IntPtr]::Zero) { continue }",
+  "      $p = ''",
+  "      try { $p = [string]$w.Document.Folder.Self.Path } catch {}",
+  "      if (-not $p) {",
+  "        try {",
+  "          $u = [string]$w.LocationURL",
+  "          if ($u -match '^file:///') { $p = [Uri]::UnescapeDataString(($u -replace '^file:///','').Replace('/','\\')) }",
+  "        } catch {}",
+  "      }",
+  "      if ($p -and ($p.TrimEnd('\\').ToLowerInvariant() -eq $targetDir)) {",
+  "        $matched = $hw",
+  "      }",
+  "    } catch {}",
+  "  }",
+  "  if ($matched -ne [IntPtr]::Zero) { $found = $matched; break }",
+  "}",
+  "if ($found -ne [IntPtr]::Zero) {",
+  "  $res = [AgyWinTop]::Activate($found)",
+  "  Write-Output $res",
+  "} else {",
+  "  Write-Output ('not-found target=' + $targetDir)",
+  "}",
+].join('\n');
+
+export function openExplorerInForeground(targetPath, { selectFile = false, onLog = null } = {}) {
+  const safePath = String(targetPath || '').replace(/"/g, '');
+  if (!safePath) return;
+  const targetDir = selectFile ? path.dirname(safePath) : safePath;
+  const explorerArgs = selectFile ? [`/select,"${safePath}"`] : [`"${safePath}"`];
+  const child = spawn('explorer.exe', explorerArgs, {
+    detached: true,
+    stdio: 'ignore',
+    windowsVerbatimArguments: true,
+  });
+  child.unref();
+
+  if (process.platform === 'win32') {
+    try {
+      const encoded = Buffer.from(EXPLORER_FOREGROUND_PS, 'utf16le').toString('base64');
+      const ps = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+        {
+          detached: false,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          env: Object.assign({}, process.env, { AGY_REVEAL_DIR: targetDir }),
+        },
+      );
+      let out = '';
+      ps.stdout?.on('data', (chunk) => { out += chunk.toString('utf8'); });
+      ps.on('close', () => {
+        const msg = out.trim();
+        if (msg && typeof onLog === 'function') {
+          try { onLog(`[资源管理器置前] ${msg}`); } catch (_) {}
+        }
+      });
+      ps.unref();
+    } catch (_) {}
+  }
+}
+
 /**
  * 处理来自页面 __agyNativeBridge 的请求。
  */
@@ -220,16 +349,13 @@ export async function handleNativeBridgeAction(payload, context = {}) {
     if (!fs.existsSync(resolved)) {
       const parent = path.dirname(resolved);
       if (fs.existsSync(parent)) {
-        const child = spawn('explorer.exe', [parent], { detached: true, stdio: 'ignore' });
-        child.unref();
+        openExplorerInForeground(parent, { selectFile: false, onLog: context.log });
         return { ok: true, path: parent, fallbackParent: true };
       }
       return { ok: false, error: `路径不存在: ${resolved}` };
     }
     const stat = fs.statSync(resolved);
-    const args = stat.isDirectory() ? [resolved] : [`/select,${resolved}`];
-    const child = spawn('explorer.exe', args, { detached: true, stdio: 'ignore' });
-    child.unref();
+    openExplorerInForeground(resolved, { selectFile: !stat.isDirectory(), onLog: context.log });
     return { ok: true, path: resolved };
   }
 
@@ -238,7 +364,11 @@ export async function handleNativeBridgeAction(payload, context = {}) {
     if (!resolved || !fs.existsSync(resolved)) {
       return { ok: false, error: `文件不存在: ${resolved || ''}` };
     }
-    const child = spawn('explorer.exe', [resolved], { detached: true, stdio: 'ignore' });
+    const child = spawn('explorer.exe', [`"${resolved.replace(/"/g, '')}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsVerbatimArguments: true,
+    });
     child.unref();
     return { ok: true, path: resolved };
   }
@@ -262,8 +392,7 @@ export async function handleNativeBridgeAction(payload, context = {}) {
   if (action === 'open-brain-dir') {
     const dir = getDefaultBrainDir();
     if (!fs.existsSync(dir)) return { ok: false, error: `目录不存在: ${dir}` };
-    const child = spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' });
-    child.unref();
+    openExplorerInForeground(dir, { selectFile: false, onLog: context.log });
     return { ok: true, path: dir };
   }
 

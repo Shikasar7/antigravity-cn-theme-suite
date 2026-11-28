@@ -48,6 +48,23 @@ export function computeAdventureRank(totalNewTokens) {
   };
 }
 
+export function computeAdventureBadges(stats = {}) {
+  const cacheHit = Number(stats.overallCacheHitPct) || 0;
+  const streak = Number(stats.streakDays) || 0;
+  const compacts = Number(stats.totalCompacts) || 0;
+  const lateNight = Number(stats.lateNightSteps) || 0;
+  const sessions = Number(stats.sessions) || 0;
+  const newTokens = Number(stats.totalNewTokens) || 0;
+  return [
+    { id: 'resonance', icon: '✦', name: '魔力共鸣', desc: `累计缓存命中 ${cacheHit.toFixed(1)}%（≥85% 解锁）`, unlocked: cacheHit >= 85 },
+    { id: 'streak', icon: '🔥', name: '连战骑士', desc: `连续远征 ${streak} 日（≥3 日解锁）`, unlocked: streak >= 3 },
+    { id: 'spacetime', icon: '📦', name: '空间魔导', desc: `累计 /compact 压缩 ${compacts} 次（≥1 次解锁）`, unlocked: compacts >= 1 },
+    { id: 'nightowl', icon: '🌙', name: '深夜讨伐', desc: `凌晨 00:00–05:00 活跃 ${lateNight} 回合（≥5 回合解锁）`, unlocked: lateNight >= 5 },
+    { id: 'guild', icon: '📜', name: '委托达人', desc: `累计承接 ${sessions} 场委托（≥10 场解锁）`, unlocked: sessions >= 10 },
+    { id: 'archmage', icon: '⚔️', name: '百万咏唱', desc: `累计新增魔力 ≥ 1M 解锁`, unlocked: newTokens >= 1_000_000 },
+  ];
+}
+
 // 5h 滚动参考预算池（用于直观展示余量进度条；用户可在面板内随时一键打开官方 View Usage 对照）
 const POOL_BUDGETS = {
   geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 12_000_000, color: '#9D7BF7' },
@@ -119,10 +136,17 @@ export function parseTranscriptFile(filePath) {
   let toolSteps = 0;
   let convChars = 0;
   let toolChars = 0;
+  let compactCount = 0;
+  let compactedPending = false;
+  let compactedFromTokens = 0;
+  let compactedSummaryTokens = 0;
+  let compactedAt = 0;
+  let lateNightSteps = 0;
 
   let prevEventTs = 0;
   const events = []; // { ts, pool, tokens, input, cacheRead, output }
   const dayCounts = Object.create(null); // YYYY-MM-DD -> count
+  const dayTokens = Object.create(null); // YYYY-MM-DD -> tokens
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -135,9 +159,14 @@ export function parseTranscriptFile(filePath) {
     }
 
     const ts = obj.created_at ? Date.parse(obj.created_at) : 0;
+    let dayKey = '';
     if (ts > 0) {
-      const dayKey = new Date(ts).toISOString().slice(0, 10);
+      const dtObj = new Date(ts);
+      dayKey = dtObj.toISOString().slice(0, 10);
       dayCounts[dayKey] = (dayCounts[dayKey] || 0) + 1;
+      if ((obj.type === 'USER_INPUT' || obj.type === 'PLANNER_RESPONSE') && dtObj.getHours() >= 0 && dtObj.getHours() < 5) {
+        lateNightSteps++;
+      }
     }
 
     if (obj.type === 'USER_INPUT') {
@@ -150,6 +179,25 @@ export function parseTranscriptFile(filePath) {
     if (obj.type === 'GENERIC') {
       toolSteps++;
       toolChars += typeof obj.content === 'string' ? obj.content.length : 0;
+      if (ts > 0) prevEventTs = ts;
+      continue;
+    }
+
+    if (obj.type === 'CHECKPOINT') {
+      const status = String(obj.status || '').toUpperCase();
+      if (status !== 'ERROR' && status !== 'FAILED') {
+        compactCount++;
+        const cpInp = Number(obj.input_tokens) || 0;
+        const cpCache = Number(obj.cache_read_tokens) || 0;
+        const cpOut = Number(obj.output_tokens) || 0;
+        const prevTotal = latestInput + latestCacheRead + latestOutput;
+        compactedFromTokens = Math.max(cpInp + cpCache, prevTotal);
+        compactedSummaryTokens = cpOut;
+        compactedAt = ts || stat.mtimeMs;
+        compactedPending = true;
+        convChars = typeof obj.content === 'string' ? obj.content.length : 0;
+        toolChars = 0;
+      }
       if (ts > 0) prevEventTs = ts;
       continue;
     }
@@ -169,8 +217,12 @@ export function parseTranscriptFile(filePath) {
       totalInput += inp;
       totalCacheRead += cache;
       totalOutput += out;
+      if (dayKey && (inp + cache + out) > 0) {
+        dayTokens[dayKey] = (dayTokens[dayKey] || 0) + inp + cache + out;
+      }
 
       if ((inp + cache + out) > 0) {
+        compactedPending = false;
         latestInput = inp;
         latestCacheRead = cache;
         latestOutput = out;
@@ -205,14 +257,26 @@ export function parseTranscriptFile(filePath) {
   }
 
   // 计算当前上下文三段构成（总和严格等于 currentContextTokens）
-  const currentContextTokens = latestInput + latestCacheRead + latestOutput;
-  const systemTokens = currentContextTokens > 0
-    ? Math.min(currentContextTokens, firstInputBaseline || Math.round(currentContextTokens * 0.14))
-    : 0;
-  const remaining = Math.max(0, currentContextTokens - systemTokens);
-  const totalWeight = Math.max(1, convChars + toolChars);
-  const toolsTokens = Math.round(remaining * (toolChars / totalWeight));
-  const conversationTokens = Math.max(0, remaining - toolsTokens);
+  const rawContextTokens = latestInput + latestCacheRead + latestOutput;
+  let currentContextTokens = rawContextTokens;
+  let systemTokens = 0;
+  let conversationTokens = 0;
+  let toolsTokens = 0;
+
+  if (compactedPending) {
+    // /compact 刚完成但尚未发起下一轮模型请求：用真实系统基线 + CHECKPOINT 摘要输出作为即时预估
+    const sysBaseline = firstInputBaseline || Math.min(20000, Math.round(rawContextTokens * 0.14) || 15000);
+    currentContextTokens = Math.min(DEFAULT_CONTEXT_WINDOW, sysBaseline + Math.max(0, compactedSummaryTokens));
+    systemTokens = Math.min(currentContextTokens, sysBaseline);
+    conversationTokens = Math.max(0, currentContextTokens - systemTokens);
+    toolsTokens = 0;
+  } else if (currentContextTokens > 0) {
+    systemTokens = Math.min(currentContextTokens, firstInputBaseline || Math.round(currentContextTokens * 0.14));
+    const remaining = Math.max(0, currentContextTokens - systemTokens);
+    const totalWeight = Math.max(1, convChars + toolChars);
+    toolsTokens = Math.round(remaining * (toolChars / totalWeight));
+    conversationTokens = Math.max(0, remaining - toolsTokens);
+  }
 
   const latestPromptTotal = latestInput + latestCacheRead;
   const latestCacheHitPct = latestPromptTotal > 0
@@ -245,6 +309,12 @@ export function parseTranscriptFile(filePath) {
     plannerSteps,
     userTurns,
     toolSteps,
+    compactCount,
+    compactedPending,
+    compactedFromTokens,
+    compactedSummaryTokens,
+    compactedAt,
+    lateNightSteps,
     breakdown: {
       system: systemTokens,
       conversation: conversationTokens,
@@ -252,6 +322,7 @@ export function parseTranscriptFile(filePath) {
     },
     events,
     dayCounts,
+    dayTokens,
   };
 
   parseCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, summary });
@@ -327,7 +398,10 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
         totalTokens: 0,
         totalMessages: 0,
         totalCachedTokens: 0,
+        overallCacheHitPct: 0,
+        totalCompacts: 0,
         adventure: computeAdventureRank(0),
+        badges: computeAdventureBadges({}),
         streakDays: 0,
         topModel: '',
         heatmap: [],
@@ -358,11 +432,15 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   };
   const modelUsage = Object.create(null);
   const allDayCounts = Object.create(null);
+  const allDayTokens = Object.create(null);
 
   let totalTokens = 0;
+  let totalInputAll = 0;
   let totalNewTokens = 0;
   let totalMessages = 0;
   let totalCachedTokens = 0;
+  let totalCompacts = 0;
+  let totalLateNightSteps = 0;
   let activeSummary = null;
   let fallbackLatestSummary = null;
   let fallbackConvId = '';
@@ -382,15 +460,21 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
     }
 
     totalTokens += s.totalTokensAll;
+    totalInputAll += s.totalInput;
     totalNewTokens += s.totalInput + s.totalOutput;
     totalMessages += s.userTurns + s.plannerSteps;
     totalCachedTokens += s.totalCacheRead;
+    totalCompacts += s.compactCount || 0;
+    totalLateNightSteps += s.lateNightSteps || 0;
     if (s.latestModel) {
       modelUsage[s.latestModel] = (modelUsage[s.latestModel] || 0) + s.plannerSteps;
     }
 
     for (const [day, cnt] of Object.entries(s.dayCounts)) {
       allDayCounts[day] = (allDayCounts[day] || 0) + cnt;
+    }
+    for (const [day, tok] of Object.entries(s.dayTokens || {})) {
+      allDayTokens[day] = (allDayTokens[day] || 0) + tok;
     }
 
     for (const ev of s.events) {
@@ -437,11 +521,11 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
     const key = d.toISOString().slice(0, 10);
     const val = allDayCounts[key] || 0;
     if (val > maxDayVal) maxDayVal = val;
-    rawDays.push({ date: key, count: val });
+    rawDays.push({ date: key, count: val, tokens: allDayTokens[key] || 0 });
   }
   for (const d of rawDays) {
     const level = d.count === 0 ? 0 : Math.min(4, Math.ceil((d.count / maxDayVal) * 4));
-    heatmap.push({ date: d.date, count: d.count, level });
+    heatmap.push({ date: d.date, count: d.count, tokens: d.tokens, level });
   }
 
   // 连续活跃天数
@@ -463,6 +547,18 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       topCount = c;
     }
   }
+
+  const overallCacheHitPct = (totalInputAll + totalCachedTokens) > 0
+    ? Number(((totalCachedTokens / (totalInputAll + totalCachedTokens)) * 100).toFixed(1))
+    : 0;
+  const badges = computeAdventureBadges({
+    overallCacheHitPct,
+    streakDays,
+    totalCompacts,
+    lateNightSteps: totalLateNightSteps,
+    sessions: subdirs.length,
+    totalNewTokens,
+  });
 
   const disk = walkDirSize(brainDir);
 
@@ -489,6 +585,11 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
           toolSteps: cur.toolSteps,
           totalTokens: cur.totalTokensAll,
           totalCacheRead: cur.totalCacheRead,
+          compactCount: cur.compactCount || 0,
+          compactedPending: Boolean(cur.compactedPending),
+          compactedFromTokens: cur.compactedFromTokens || 0,
+          compactedSummaryTokens: cur.compactedSummaryTokens || 0,
+          compactedAt: cur.compactedAt || 0,
           breakdown: cur.breakdown,
         }
       : null,
@@ -499,7 +600,10 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       totalNewTokens,
       totalMessages,
       totalCachedTokens,
+      overallCacheHitPct,
+      totalCompacts,
       adventure: computeAdventureRank(totalNewTokens),
+      badges,
       streakDays,
       topModel,
       topModelDisplay: formatModelDisplay(topModel),

@@ -358,6 +358,7 @@ export const EXACT_DICT = {
   'Continue': '继续',
   'Skip': '跳过',
   'Learn more': '了解更多',
+  'Learn more.': '了解更多。',
   'Details': '详情',
   'More': '更多',
   'More options': '更多选项',
@@ -701,6 +702,8 @@ const LOWER_INDEX = new Map(
   Object.entries(EXACT_DICT).map(([k, v]) => [k.toLowerCase(), v]),
 );
 
+const PATTERN_FAST_PREFIX = /^(?:\d|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|just now$|yesterday$|today$)/i;
+
 export function isCodeLikeText(text) {
   const s = text.trim();
   if (!s || s.length > 260) return true;
@@ -716,13 +719,15 @@ export function isCodeLikeText(text) {
 export function translateUiString(raw) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed || isCodeLikeText(trimmed)) return null;
+  if (!trimmed || trimmed.length > 260) return null;
+  if (!/[A-Za-z]/.test(trimmed) || /[\u4e00-\u9fff]/.test(trimmed)) return null;
+  if (isCodeLikeText(trimmed)) return null;
 
   let translated = EXACT_DICT[trimmed];
   if (!translated) {
     translated = LOWER_INDEX.get(trimmed.toLowerCase());
   }
-  if (!translated) {
+  if (!translated && PATTERN_FAST_PREFIX.test(trimmed)) {
     for (const rule of PATTERN_RULES) {
       if (rule.re.test(trimmed)) {
         translated = trimmed.replace(rule.re, rule.fn);

@@ -1,6 +1,6 @@
 {
   "name": "antigravity-theme-suite",
-  "version": "3.6.4",
+  "version": "3.7.0",
   "type": "module",
   "description": "Antigravity 美化汉化套件 — 六套精雕主题（含黑银丝绸/苹果液态玻璃/P5绯墨撞色）、全息遥测与 5h 配额池、可拖动光学推理滑条、零闪烁中文 UI、本地文件增强与 GitHub Releases 自动热更新（零外部依赖）",
   "scripts": {

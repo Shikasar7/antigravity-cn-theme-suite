@@ -22,9 +22,10 @@ import {
 import {
   normalizeLocalPath,
   bundleLocalHtmlForPreview,
+  openExplorerInForeground,
 } from '../src/native-bridge.mjs';
 import { buildOpticalPageCss, getOpticalShadowCss } from '../src/optical-module.mjs';
-import { collectTelemetry, cleanScratchCache, computeAdventureRank } from '../src/telemetry-collector.mjs';
+import { collectTelemetry, cleanScratchCache, computeAdventureRank, computeAdventureBadges } from '../src/telemetry-collector.mjs';
 import {
   compareSemver,
   parseChecksumsText,
@@ -97,7 +98,38 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /冒险日志/);
   assert.match(runtimeSrc, /契约伙伴/);
   assert.doesNotMatch(runtimeSrc, /相当于写下/);
+  assert.match(runtimeSrc, /translateTextNode/);
+  assert.match(runtimeSrc, /FILTER_REJECT/);
+  assert.match(runtimeSrc, /overflowI18nRoots/);
+  assert.match(runtimeSrc, /attributeFilter:/);
+  assert.match(runtimeSrc, /compactedPending/);
+  assert.match(runtimeSrc, /agy-ctx-compacted-badge/);
+  assert.match(runtimeSrc, /switchThemeWithTransition/);
+  assert.match(runtimeSrc, /startViewTransition/);
+  assert.match(runtimeSrc, /syncPromptTimeline/);
+  assert.match(runtimeSrc, /triggerQuickCompact/);
+  assert.match(runtimeSrc, /findSlashCompactOption/);
+  assert.match(runtimeSrc, /agy-code-fold-bottom/);
+  assert.match(runtimeSrc, /top-bar-cluster/);
+  assert.match(runtimeSrc, /adv-badges-grid/);
+  assert.match(runtimeSrc, /agy-hm-detail/);
+  assert.match(runtimeSrc, /panel-tabs/);
+  assert.match(runtimeSrc, /acc-body-wrap/);
+  assert.match(runtimeSrc, /grid-template-rows:\s*0fr/);
+  assert.match(runtimeSrc, /UI_ICONS/);
+  assert.match(runtimeSrc, /class="chip-ico"/);
+  assert.doesNotMatch(runtimeSrc, /🎨|🧲|🧪|🛠|📂|🧹/);
+  assert.match(stormCss, /agy-ctx-compacted-badge/);
+  assert.match(stormCss, /agy-ctx-compact-btn/);
+  assert.match(stormCss, /view-transition-new\(root\)/);
+  assert.match(stormCss, /agy-code-fold-bottom/);
+  assert.match(stormCss, /agy-jump-highlight/);
   assert.match(getOpticalShadowCss(), /\.effort-track\.dragging/);
+  assert.match(getOpticalShadowCss(), /\.prompt-rail/);
+  assert.match(getOpticalShadowCss(), /\.scroll-bottom-btn/);
+  assert.match(getOpticalShadowCss(), /\.mode-edge/);
+  assert.match(getOpticalShadowCss(), /-webkit-app-region:\s*no-drag/);
+  assert.match(getOpticalShadowCss(), /\.adv-badge\.unlocked/);
 
   assert.equal(buildThemeCss('native'), '');
 });
@@ -136,6 +168,7 @@ test('中文 UI 翻译准确匹配且严格保护代码、路径、URL 与标识
     translateUiString('Attach a screenshot (optional)'),
     '附加截图（可选）',
   );
+  assert.equal(translateUiString('Learn more.'), '了解更多。');
 
   // 严格保护代码类字符串不误翻
   const protectedSamples = [
@@ -163,6 +196,7 @@ test('本地桥接：file:/// URI 解析与 HTML 相对脚本自动内联预览'
   assert.equal(bundled.name, 'preview.html');
   assert.match(bundled.html, /data-inlined-from="runtime\.js"/);
   assert.ok(bundled.rawSource.includes('./dist/runtime.js'));
+  assert.equal(typeof openExplorerInForeground, 'function');
 });
 
 test('光学动效子引擎：三档位 CSS、阴影极光与代码块折叠规则生成正确', () => {
@@ -285,6 +319,59 @@ test('本地全息遥测采集器：真实解析缓存命中、上下文三段�
     assert.equal(computeAdventureRank(0).rank, 'F');
     assert.equal(computeAdventureRank(5_000_000).rank, 'C');
     assert.equal(computeAdventureRank(120_000_000).rank, 'SSS');
+    assert.equal(snap.current.compactedPending, false);
+    assert.ok(Array.isArray(snap.trajectory.badges) && snap.trajectory.badges.length === 6);
+    assert.ok(snap.trajectory.heatmap.some((d) => d.tokens > 0));
+    const testBadges = computeAdventureBadges({
+      overallCacheHitPct: 92,
+      streakDays: 4,
+      totalCompacts: 2,
+      lateNightSteps: 6,
+      sessions: 12,
+      totalNewTokens: 2_000_000,
+    });
+    assert.equal(testBadges.every((b) => b.unlocked), true);
+
+    // 追加真实 /compact CHECKPOINT 事件：尚未发起下一轮请求前应即时标记已压缩并大幅回落预估上下文
+    const t4 = new Date(now - 20_000).toISOString();
+    const compactLine = JSON.stringify({
+      step_index: 4,
+      source: 'SYSTEM',
+      type: 'CHECKPOINT',
+      status: 'DONE',
+      created_at: t4,
+      input_tokens: 2100,
+      cache_read_tokens: 415100,
+      output_tokens: 4200,
+      content: '# Resuming from a compaction\nSummary...',
+    });
+    fs.writeFileSync(path.join(logsDir, 'transcript.jsonl'), [...lines, compactLine].join('\n'), 'utf8');
+    const snapCompact = collectTelemetry({ conversationId: convId, brainDir: tmpBrain, nowMs: now });
+    assert.equal(snapCompact.current.compactedPending, true);
+    assert.equal(snapCompact.current.compactCount, 1);
+    assert.equal(snapCompact.current.compactedFromTokens, 417200);
+    assert.equal(snapCompact.current.contextTokens, 18000 + 4200);
+    assert.equal(
+      snapCompact.current.breakdown.system + snapCompact.current.breakdown.conversation + snapCompact.current.breakdown.tools,
+      snapCompact.current.contextTokens,
+    );
+
+    // 下一轮真实 PLANNER_RESPONSE 到来后，应自动解除 compactedPending 并切回精确值
+    const t5 = new Date(now - 5_000).toISOString();
+    const afterCompactLine = JSON.stringify({
+      step_index: 5,
+      type: 'PLANNER_RESPONSE',
+      created_at: t5,
+      model: 'gemini-4-neon-xhigh',
+      input_tokens: 18500,
+      cache_read_tokens: 15000,
+      output_tokens: 500,
+      content: '继续执行',
+    });
+    fs.writeFileSync(path.join(logsDir, 'transcript.jsonl'), [...lines, compactLine, afterCompactLine].join('\n'), 'utf8');
+    const snapAfter = collectTelemetry({ conversationId: convId, brainDir: tmpBrain, nowMs: now });
+    assert.equal(snapAfter.current.compactedPending, false);
+    assert.equal(snapAfter.current.contextTokens, 34000);
 
     const cleaned = cleanScratchCache({ brainDir: tmpBrain });
     assert.equal(cleaned.ok, true);

@@ -266,6 +266,7 @@ async function cmdWatch(cfg, replaceExisting = false) {
     getConfig: () => loadConfig(),
     saveConfigPatch: (patch) => saveConfigPatch(patch),
     onHotUpdated: triggerHotReloadProcess,
+    log: logInfo,
   };
 
   const tick = async () => {

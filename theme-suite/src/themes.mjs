@@ -1568,6 +1568,153 @@ ${sel} .agy-ctx-warn {
   color: ${t.error} !important;
   font-weight: 650 !important;
 }
+${sel} .agy-ctx-compact-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  border: 1px solid color-mix(in srgb, ${t.error} 48%, transparent) !important;
+  background: color-mix(in srgb, ${t.error} ${isLight ? '12%' : '18%'}, transparent) !important;
+  color: ${t.error} !important;
+  font-size: 10.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.25 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease !important;
+}
+${sel} .agy-ctx-compact-btn:hover {
+  background: color-mix(in srgb, ${t.error} ${isLight ? '20%' : '28%'}, transparent) !important;
+  border-color: ${t.error} !important;
+  transform: translateY(-0.5px);
+}
+${sel} .agy-ctx-compacted-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  line-height: 1.25 !important;
+  color: ${t.success} !important;
+  background: color-mix(in srgb, ${t.success} ${isLight ? '12%' : '16%'}, transparent) !important;
+  border: 1px solid color-mix(in srgb, ${t.success} 38%, transparent) !important;
+}
+${sel} .agy-ctx-compacted {
+  color: ${t.success} !important;
+  font-weight: 600 !important;
+}
+
+/* 主题切换 View Transition 圆形扩散光波（光学动效开启时由运行时驱动 clipPath） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal !important;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2147483647; }
+
+/* 长对话节点跳转高亮脉冲 */
+@keyframes agyJumpPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, ${t.primary} 65%, transparent); }
+  55% { box-shadow: 0 0 0 4px color-mix(in srgb, ${t.primary} 36%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+${sel} .agy-jump-highlight {
+  animation: agyJumpPulse 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 !important;
+}
+
+/* 长代码块折叠基础布局（关闭光学动效时亦完整生效，含底部磨砂展开栏与语言标签） */
+${sel} pre[data-agy-fold-bound="1"] {
+  position: relative;
+  transition: max-height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+${sel} pre[data-agy-folded="true"] {
+  max-height: 248px !important;
+  overflow: hidden !important;
+}
+${sel} pre[data-agy-folded="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 76px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, ${t.codeBg} 82%);
+}
+${sel} .agy-code-fold-btn {
+  position: sticky;
+  float: right;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  margin: 6px 6px -30px 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid ${t.glassBorder};
+  background: ${t.glass};
+  color: ${t.foreground};
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-family: var(--agy-font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  opacity: 0.90;
+  box-shadow: ${t.shadowSm};
+  transition: opacity 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+${sel} .agy-code-fold-btn:hover {
+  opacity: 1;
+  border-color: ${t.primary};
+  transform: translateY(-1px);
+}
+${sel} .agy-fold-lang {
+  font-family: var(--agy-font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, ${t.primary} 16%, transparent);
+  color: ${t.primary};
+  text-transform: uppercase;
+}
+${sel} .agy-code-fold-bottom {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 7;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid ${t.glassBorder};
+  background: ${t.glass};
+  color: ${t.foreground};
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--agy-font-sans);
+  cursor: pointer;
+  box-shadow: ${t.shadowMd};
+  white-space: nowrap;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+${sel} pre[data-agy-folded="true"] > .agy-code-fold-bottom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+${sel} .agy-code-fold-bottom:hover {
+  border-color: ${t.primary};
+  transform: translateX(-50%) translateY(-1px);
+}
 @media (max-width: 780px) {
   ${sel} .agy-ctx-right { display: none !important; }
 }
