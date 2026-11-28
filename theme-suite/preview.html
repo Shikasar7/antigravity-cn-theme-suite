@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity 2.0 四风格应用内切换 · 沙盒预览</title>
+  <style>
+    :root {
+      --background: #14151a;
+      --content: #14151a;
+      --sidebar: #0f1014;
+      --card: #1d1f26;
+      --muted: #242731;
+      --foreground: #e6e8ef;
+      --muted-foreground: #8f96a8;
+      --border: #2b2f3c;
+      --card-border: #2f3444;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --accent: #252b3b;
+      --accent-foreground: #e6e8ef;
+      --code-background: #0d0e12;
+      --code-foreground: #dce3f0;
+      --success: #22c55e;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 236px 1fr 296px;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    aside.sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 10px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .btn-primary {
+      border: none;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-radius: var(--radius);
+      padding: 9px 12px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .nav-item {
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      color: var(--muted-foreground);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .nav-item.active, .nav-item:hover {
+      background: var(--accent);
+      color: var(--accent-foreground);
+    }
+
+    .section-label {
+      margin-top: 10px;
+      padding: 0 10px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+    }
+
+    main.canvas {
+      display: flex;
+      flex-direction: column;
+      background: var(--content);
+      min-width: 0;
+    }
+
+    header.topbar {
+      height: 54px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--accent);
+      color: var(--success);
+      border: 1px solid var(--border);
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 860px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .user-bubble {
+      align-self: flex-end;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      font-size: 14px;
+      max-width: 82%;
+    }
+
+    .assistant-block {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    pre.code-card {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: var(--radius);
+      background: var(--code-background);
+      color: var(--code-foreground);
+      border: 1px solid var(--card-border);
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .composer-wrap {
+      padding: 14px 36px 20px;
+      max-width: 860px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: calc(var(--radius) + 4px);
+      padding: 10px 12px;
+    }
+
+    .composer input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--foreground);
+      font-size: 13.5px;
+    }
+
+    aside.aux {
+      background: var(--sidebar);
+      border-left: 1px solid var(--border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .tab {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: var(--accent-foreground);
+      font-weight: 600;
+    }
+
+    .aux-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span>Antigravity</span>
+      </div>
+      <button class="btn-primary" type="button">+ New Conversation</button>
+      <div class="nav-item active">Projects</div>
+      <div class="nav-item">Scheduled Tasks</div>
+      <div class="nav-item">Skills & Customizations</div>
+      <div class="nav-item">Settings</div>
+      <div class="section-label">Recent</div>
+      <div class="nav-item">Appearance</div>
+      <div class="nav-item">Permissions</div>
+      <div class="nav-item" style="margin-top:auto;">2 minutes ago</div>
+    </aside>
+
+    <main class="canvas">
+      <header class="topbar">
+        <strong>Workspace</strong>
+        <span class="badge">Agent Ready</span>
+      </header>
+
+      <div class="messages">
+        <div class="user-bubble">
+          点击右下角悬浮胶囊，或按 Alt+1 / 2 / 3 / 4 与 Alt+Shift+T 体验全部四套风格与中文热切换！
+        </div>
+
+        <div class="assistant-block">
+          <div>
+            左侧导航、右侧辅助面板与输入框占位词会随 <strong>界面中文汉化</strong> 自动切换，下方代码块、路径与变量名受物理级代码区隔离保护，绝不误翻：
+          </div>
+          <pre class="code-card" data-code-block><code>// Settings / Projects / New Chat inside code block MUST NOT be translated
+export const themeSuite = {
+  themes: ['midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic'],
+  settingsPath: 'C:\\\\Users\\\\Demo\\\\AntigravityThemeSuite\\\\config.json',
+  verifyToken: (req: Request) => req.headers.get('Authorization'),
+};</code></pre>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="badge">Checks Passed</span>
+            <span style="color:var(--muted-foreground);font-size:12.5px;">3 files changed</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <input type="text" placeholder="Ask anything, or type / for commands..." />
+          <button class="btn-primary" type="button">Send</button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="aux">
+      <div class="tabs">
+        <div class="tab active">Artifacts</div>
+        <div class="tab">Files Changed</div>
+        <div class="tab">Terminal</div>
+      </div>
+      <div class="aux-card">
+        <strong>Task Progress</strong>
+        <div style="color:var(--muted-foreground);">Completed</div>
+        <div style="color:var(--muted-foreground);">Running</div>
+        <code>src/runtime-bundle.mjs</code>
+      </div>
+      <div class="aux-card">
+        <strong>Global Settings</strong>
+        <div style="color:var(--muted-foreground);">Terminal Sandbox</div>
+        <div style="color:var(--muted-foreground);">Tool Execution Policy</div>
+        <div style="color:var(--muted-foreground);">Keep computer awake</div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="./dist/runtime.js"></script>
+</body>
+</html>

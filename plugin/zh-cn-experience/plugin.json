@@ -1,0 +1,12 @@
+{
+  "name": "zh-cn-experience",
+  "displayName": "Antigravity 中文体验套件",
+  "description": "为 Antigravity 提供全局简体中文交互与排版规范、代码标识符防误翻保护，以及中文代码审查与技术方案编写技能。",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "帮我用中文梳理当前项目的核心架构并画出流程图",
+    "用中文审查我最近的改动并按风险等级给出修复建议",
+    "为这个需求撰写一份结构清晰的中文技术方案文档"
+  ]
+}

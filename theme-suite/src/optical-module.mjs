@@ -1,0 +1,940 @@
+/**
+ * 光学动效与增强体验子引擎（灵感源自 obsidian-prism，纯原生 CSS/SVG/DOM 零依赖实现）
+ *
+ * 包含：
+ * 1. 页面层光学样式（阻尼弹簧动效编排、棱镜折射聚焦光晕、镜面高光卡片、长代码块优雅折叠）
+ * 2. Shadow DOM 层光学引擎源码片段：
+ *    - 地平线动态极光层 + 指针微光视差（闲置 1.5s 或隐藏页签自动 0fps 休眠）
+ *    - 无侵入点击光学水波涟漪（GPU 硬件加速 transform/opacity）
+ *    - 硼硅玻璃上下文液位试管（双层 SVG 液体波动 + 点击展开对话遥测详情卡）
+ *    - 超长代码块智能一键折叠（保留原生代码与复制，卸载 100% 还原）
+ *    - 划词 / 思考段落一键双语对照翻译浮条
+ */
+
+export const OPTICAL_LEVELS = [
+  { id: 'off', label: '关闭' },
+  { id: 'soft', label: '柔光' },
+  { id: 'immersive', label: '沉浸' },
+];
+
+/**
+ * 为指定主题与光学档位生成页面侧光学 CSS（注入到 <style id="agy-theme-suite-style">）。
+ */
+export function buildOpticalPageCss(theme, opticalLevel = 'immersive') {
+  if (!theme || opticalLevel === 'off') return '';
+  const t = theme.tokens;
+  const sel = `html[data-agy-suite-theme="${theme.id}"]`;
+  const isImmersive = opticalLevel === 'immersive';
+  const rimAlpha = isImmersive ? '0.52' : '0.30';
+  const glowSpread = isImmersive ? '22px' : '12px';
+
+  return `
+/* === Optical Prism Motion & Refraction Layer (${opticalLevel}) === */
+@keyframes agyPrismBreath {
+  0%, 100% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA}; }
+  50% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.primary}, 0 6px calc(${glowSpread} + 6px) ${t.auroraB}; }
+}
+
+@keyframes agySpringPop {
+  0% { opacity: 0; transform: translateY(5px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 阻尼弹簧微交互：按钮、导航项、气泡与弹出层 */
+${sel} button,
+${sel} a,
+${sel} [role="tab"],
+${sel} [role="menuitem"] {
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 160ms ease,
+              border-color 180ms ease,
+              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+${sel} button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+${sel} [role="menu"],
+${sel} [role="dialog"],
+${sel} [role="listbox"] {
+  animation: agySpringPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 棱镜镜面高光卡片与圆角气泡 */
+${sel} .agy-user-bubble {
+  border-radius: 18px !important;
+  border: 1px solid ${t.glassBorder} !important;
+  box-shadow: inset 0 1px 0 ${t.glassHighlight}, ${t.shadowSm} !important;
+}
+
+/* 圆角输入框棱镜呼吸聚焦光效（外层圆角与内层去直角边框已由主主题表保障） */
+${sel} .surface-composer-card:focus-within {
+  border-color: ${t.prismRim} !important;
+  ${isImmersive
+    ? 'animation: agyPrismBreath 4.2s ease-in-out infinite;'
+    : `box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA} !important;`}
+}
+
+/* 代码块镜面质感与折叠态过渡 */
+${sel} pre {
+  position: relative;
+  border-radius: var(--agy-radius-md, 11px);
+  box-shadow: inset 0 1px 0 ${t.glassHighlight};
+  transition: max-height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+${sel} pre[data-agy-folded="true"] {
+  max-height: 240px !important;
+  overflow: hidden !important;
+}
+
+${sel} pre[data-agy-folded="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 68px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, ${t.codeBg} 88%);
+}
+
+.agy-code-fold-btn {
+  position: sticky;
+  float: right;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  margin: 6px 6px -30px 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid ${t.glassBorder};
+  background: ${t.glass};
+  color: ${t.foreground};
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-family: var(--agy-font-sans);
+  cursor: pointer;
+  opacity: 0.88;
+  box-shadow: ${t.shadowSm};
+  transition: opacity 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agy-code-fold-btn:hover {
+  opacity: 1;
+  border-color: ${t.primary};
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ${sel} *, ${sel} *::before, ${sel} *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+`;
+}
+
+/**
+ * 返回注入到 Shadow DOM 样式表内的光学动效 + 液位试管 + 划词翻译 UI 样式。
+ */
+export function getOpticalShadowCss() {
+  return `
+    /* 1. 地平线光学极光层 + 指针视差聚光（pointer-events:none，绝不阻挡任何点击） */
+    .aurora-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 380ms ease;
+    }
+    .aurora-layer.soft { opacity: 0.58; }
+    .aurora-layer.immersive { opacity: 1; }
+    .aurora-layer.sleeping .aurora-blob { animation-play-state: paused; }
+
+    .aurora-blob {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(72px);
+      will-change: transform;
+      pointer-events: none;
+    }
+    .aurora-top-left {
+      width: 44vw;
+      height: 22vh;
+      top: -12vh;
+      left: 6vw;
+      background: radial-gradient(circle, var(--d-aurora-a) 0%, transparent 72%);
+      animation: agyAuroraDriftA 18s ease-in-out infinite alternate;
+    }
+    .aurora-top-right {
+      width: 38vw;
+      height: 20vh;
+      top: -10vh;
+      right: 4vw;
+      background: radial-gradient(circle, var(--d-aurora-b) 0%, transparent 72%);
+      animation: agyAuroraDriftB 22s ease-in-out infinite alternate;
+    }
+    .aurora-horizon {
+      width: 56vw;
+      height: 18vh;
+      bottom: -11vh;
+      left: 22vw;
+      background: radial-gradient(circle, var(--d-aurora-c) 0%, transparent 72%);
+      animation: agyAuroraDriftA 26s ease-in-out infinite alternate-reverse;
+    }
+    .cursor-glow {
+      position: fixed;
+      width: 340px;
+      height: 340px;
+      margin-left: -170px;
+      margin-top: -170px;
+      border-radius: 999px;
+      background: radial-gradient(circle, var(--d-spotlight) 0%, transparent 68%);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 420ms ease;
+      will-change: transform, opacity;
+    }
+    .cursor-glow.active { opacity: 1; }
+
+    @keyframes agyAuroraDriftA {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(3.5vw, 1.5vh, 0) scale(1.08); }
+    }
+    @keyframes agyAuroraDriftB {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(-3vw, 2vh, 0) scale(1.06); }
+    }
+
+    /* 2. 点击光学水波涟漪 */
+    .ripple-stage {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 2147483635;
+    }
+    .optical-ripple {
+      position: fixed;
+      width: 14px;
+      height: 14px;
+      margin-left: -7px;
+      margin-top: -7px;
+      border-radius: 999px;
+      border: 1.5px solid var(--d-ripple);
+      background: radial-gradient(circle, var(--d-ripple) 0%, transparent 66%);
+      pointer-events: none;
+      animation: agyRippleExpand 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes agyRippleExpand {
+      0% { transform: scale(0.4); opacity: 0.78; }
+      100% { transform: scale(5.6); opacity: 0; }
+    }
+
+    /* 3. 悬浮胶囊行（主题胶囊 + 硼硅玻璃上下文液位试管） */
+    .dock-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .vial-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 10px 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--d-border);
+      background: var(--d-pill-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(14px);
+      box-shadow: var(--d-shadow);
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.90;
+      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, opacity 150ms ease;
+    }
+    .vial-btn:hover { opacity: 1; transform: translateY(-1px); border-color: var(--d-accent); }
+    .vial-btn.hidden { display: none; }
+    .vial-glass {
+      position: relative;
+      width: 16px;
+      height: 22px;
+      border-radius: 5px 5px 8px 8px;
+      border: 1.2px solid rgba(255, 255, 255, 0.28);
+      background: rgba(128, 128, 128, 0.14);
+      overflow: hidden;
+      box-shadow: inset 1px 0 2px rgba(255, 255, 255, 0.25);
+    }
+    .vial-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .vial-wave {
+      animation: agyWaveSlide 3.2s linear infinite;
+    }
+    .vial-wave-back {
+      animation: agyWaveSlide 4.8s linear infinite reverse;
+      opacity: 0.55;
+    }
+    .vial-btn.sleeping .vial-wave,
+    .vial-btn.sleeping .vial-wave-back {
+      animation-play-state: paused;
+    }
+    @keyframes agyWaveSlide {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-16px); }
+    }
+
+    /* 上下文全息遥测 + 5h 模型配额池 + 活跃轨迹 双栏玻璃详卡（参考 obsidian-prism 硼硅玻璃视觉） */
+    .vial-card {
+      width: min(448px, calc(100vw - 28px));
+      border-radius: 16px;
+      border: 1px solid var(--d-border);
+      background: var(--d-panel-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(26px) saturate(155%);
+      -webkit-backdrop-filter: blur(26px) saturate(155%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--d-shadow);
+      padding: 13px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+      animation: popIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .vial-card.open { display: flex; }
+
+    .holo-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--d-border);
+    }
+    .holo-tabs {
+      display: inline-flex;
+      gap: 3px;
+      padding: 2px;
+      border-radius: 9px;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+    }
+    .holo-tab {
+      border: none;
+      background: transparent;
+      color: var(--d-muted);
+      font-size: 11px;
+      font-weight: 550;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .holo-tab:hover { color: var(--d-fg); }
+    .holo-tab.active {
+      background: var(--d-accent);
+      color: var(--d-accent-fg);
+      font-weight: 650;
+    }
+
+    .holo-body {
+      display: grid;
+      grid-template-columns: 88px minmax(0, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+    .holo-vial-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+    }
+    .holo-vial-head {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 10px;
+      color: var(--d-muted);
+    }
+    .holo-vial-head strong {
+      font-size: 11.5px;
+      color: var(--d-fg);
+    }
+    .holo-tube-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 152px;
+    }
+    .holo-tube {
+      position: relative;
+      width: 34px;
+      height: 148px;
+      border-radius: 14px 14px 18px 18px;
+      border: 1.5px solid var(--d-tube-border, rgba(255, 255, 255, 0.24));
+      background: linear-gradient(90deg, rgba(255,255,255,0.12) 0%, rgba(128,128,128,0.06) 45%, rgba(0,0,0,0.10) 100%);
+      overflow: hidden;
+      box-shadow: inset 2px 0 6px rgba(255, 255, 255, 0.22), inset -2px 0 6px rgba(0, 0, 0, 0.14);
+    }
+    .holo-tube::after {
+      content: '';
+      position: absolute;
+      top: 8px;
+      left: 5px;
+      width: 4px;
+      bottom: 12px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0.06));
+      pointer-events: none;
+    }
+    .holo-ticks {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 118px;
+      font-size: 9px;
+      color: var(--d-muted);
+      font-family: ui-monospace, Consolas, monospace;
+      opacity: 0.8;
+    }
+    .holo-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      color: var(--d-muted);
+      text-transform: uppercase;
+    }
+    .holo-status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 99px;
+      background: #7EE8B8;
+      box-shadow: 0 0 8px rgba(126, 232, 184, 0.7);
+    }
+    .holo-status-dot.idle {
+      background: var(--d-muted);
+      box-shadow: none;
+      opacity: 0.6;
+    }
+
+    .holo-main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-width: 0;
+    }
+    .holo-box {
+      padding: 8px 10px;
+      border-radius: 11px;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .holo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .holo-badge-verified {
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--d-verified-fg, #6EE7B7);
+      background: var(--d-verified-bg, rgba(16, 185, 129, 0.14));
+      border: 1px solid var(--d-verified-border, rgba(52, 211, 153, 0.36));
+    }
+    .holo-model-line {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--d-fg);
+      font-family: ui-monospace, Consolas, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .holo-kv-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--d-muted);
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .holo-kv-strip strong {
+      color: var(--d-fg);
+      font-weight: 650;
+    }
+
+    /* 三段上下文光谱条 */
+    .spectrum-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--d-hover);
+      overflow: hidden;
+      display: flex;
+      gap: 1.5px;
+    }
+    .spectrum-seg {
+      height: 100%;
+      transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .breakdown-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 10.5px;
+    }
+    .breakdown-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .breakdown-l {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--d-muted);
+    }
+    .breakdown-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .breakdown-v {
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 600;
+      color: var(--d-fg);
+    }
+
+    /* 5h 模型配额池进度条 */
+    .pool-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pool-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .pool-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .pool-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      color: var(--d-fg);
+    }
+    .pool-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .pool-reset { color: var(--d-muted); }
+    .pool-track {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--d-hover);
+      overflow: hidden;
+    }
+    .pool-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    /* 28 天活跃轨迹热力图 */
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(14, 1fr);
+      gap: 4px;
+      padding: 6px 0;
+    }
+    .hm-cell {
+      aspect-ratio: 1;
+      border-radius: 4px;
+      background: var(--d-hover);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      transition: transform 140ms ease;
+    }
+    .hm-cell:hover { transform: scale(1.18); }
+    .hm-cell.l1 { background: rgba(139, 92, 246, 0.28); }
+    .hm-cell.l2 { background: rgba(139, 92, 246, 0.50); }
+    .hm-cell.l3 { background: rgba(167, 139, 250, 0.74); }
+    .hm-cell.l4 { background: #C4B5FD; box-shadow: 0 0 8px rgba(196, 181, 253, 0.55); }
+    .milestone-hero {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--d-fg);
+    }
+    .milestone-sub {
+      font-size: 11px;
+      color: var(--d-muted);
+      line-height: 1.5;
+    }
+
+    .holo-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 7px;
+      border-top: 1px solid var(--d-border);
+      font-size: 10.5px;
+      color: var(--d-muted);
+    }
+    .holo-foot-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .mini-act-btn {
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      color: var(--d-fg);
+      border-radius: 7px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      cursor: pointer;
+      transition: all 130ms ease;
+    }
+    .mini-act-btn:hover {
+      border-color: var(--d-accent);
+      background: var(--d-accent-soft);
+    }
+
+    /* 顶栏右上角常驻 5h 额度 & 缓存胶囊（避让 Windows 右上角原生窗口按钮 156px） */
+    .top-quota-pill {
+      position: fixed;
+      top: 4px;
+      right: 158px;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--d-border);
+      background: var(--d-pill-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      pointer-events: auto;
+      cursor: pointer;
+      z-index: 2147483642;
+      opacity: 0.92;
+      transition: opacity 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+    .top-quota-pill:hover {
+      opacity: 1;
+      border-color: var(--d-accent);
+      transform: translateY(-0.5px);
+    }
+    .top-quota-pill.hidden { display: none; }
+    .top-quota-bar {
+      width: 34px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--d-hover);
+      overflow: hidden;
+    }
+    .top-quota-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #60A5FA, #A78BFA);
+      transition: width 280ms ease;
+    }
+    .top-quota-muted {
+      color: var(--d-muted);
+      font-weight: 500;
+    }
+
+    /* 光学推理强度设置浮卡（复刻 obsidian-prism 粒子极光 / 液态水银推理等级滑条） */
+    .effort-card {
+      position: fixed;
+      width: min(336px, calc(100vw - 28px));
+      border-radius: 16px;
+      border: 1px solid var(--d-border);
+      background: var(--d-panel-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 46px rgba(0, 0, 0, 0.44);
+      padding: 13px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+      pointer-events: auto;
+      z-index: 2147483645;
+      animation: popIn 170ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .effort-card.open { display: flex; }
+    .effort-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .effort-model {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--d-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .effort-desc {
+      font-size: 11px;
+      color: var(--d-muted);
+      margin-top: 2px;
+    }
+    .effort-pill-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 650;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      color: var(--d-fg);
+      white-space: nowrap;
+    }
+    .effort-slider-box {
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .effort-slider-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+    }
+    .effort-level-name {
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    @keyframes agySparkDrift {
+      0% { background-position: 0% 50%, 0 0, 12px 6px; }
+      100% { background-position: 200% 50%, 60px 0, -48px 0; }
+    }
+    .effort-track {
+      position: relative;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--d-track-bg, rgba(128, 128, 128, 0.16));
+      border: 1px solid var(--d-tube-border, rgba(255, 255, 255, 0.14));
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.22);
+      user-select: none;
+    }
+    .effort-track.dragging {
+      cursor: grabbing;
+    }
+    .effort-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 999px;
+      transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease, box-shadow 240ms ease;
+      pointer-events: none;
+    }
+    .effort-track.dragging .effort-fill {
+      transition: background 150ms ease, box-shadow 150ms ease;
+    }
+    /* Extra High：高能极光紫星尘粒子条 */
+    .effort-track[data-level="extra-high"] .effort-fill {
+      background-image:
+        radial-gradient(circle at 18% 35%, rgba(255,255,255,0.92) 1.3px, transparent 2px),
+        radial-gradient(circle at 52% 68%, rgba(255,255,255,0.85) 1.1px, transparent 1.8px),
+        radial-gradient(circle at 78% 32%, rgba(255,255,255,0.90) 1.4px, transparent 2px),
+        linear-gradient(90deg, #3B28CC 0%, #7C3AED 45%, #A855F7 82%, #E879F9 100%);
+      background-size: 64px 24px, 54px 24px, 72px 24px, 200% 100%;
+      animation: agySparkDrift 5.5s linear infinite;
+      box-shadow: 0 0 20px rgba(168, 85, 247, 0.65);
+    }
+    /* High：深海电离青蓝流光条 */
+    .effort-track[data-level="high"] .effort-fill {
+      background-image:
+        radial-gradient(circle at 26% 42%, rgba(255,255,255,0.88) 1.2px, transparent 1.8px),
+        radial-gradient(circle at 68% 62%, rgba(255,255,255,0.80) 1.1px, transparent 1.8px),
+        linear-gradient(90deg, #1D4ED8 0%, #0EA5E9 55%, #67E8F9 100%);
+      background-size: 68px 24px, 56px 24px, 200% 100%;
+      animation: agySparkDrift 7s linear infinite;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+    }
+    /* Medium：柔和星雾靛银 */
+    .effort-track[data-level="medium"] .effort-fill {
+      background: linear-gradient(90deg, #475569 0%, #64748B 50%, #CBD5E1 100%);
+      box-shadow: 0 0 12px rgba(148, 163, 184, 0.35);
+    }
+    /* Low：液态水银金属拉丝玻璃（致敬截图右下角效果） */
+    .effort-track[data-level="low"] .effort-fill {
+      background: linear-gradient(105deg, #3F4652 0%, #E2E8F0 35%, #717B8A 58%, #FFFFFF 82%, #4B5563 100%);
+      background-size: 200% 100%;
+      animation: agySparkDrift 8s linear infinite;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 0 12px rgba(226,232,240,0.35);
+    }
+    .effort-knob {
+      position: absolute;
+      top: 2px;
+      width: 20px;
+      height: 20px;
+      margin-left: -22px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.92), 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms ease, box-shadow 140ms ease;
+      pointer-events: none;
+    }
+    .effort-track.dragging .effort-knob {
+      transition: transform 120ms ease, box-shadow 120ms ease;
+      transform: scale(1.12);
+      box-shadow: 0 0 18px rgba(255, 255, 255, 1), 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+    .effort-stops {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .effort-stop-btn {
+      border: 1px solid var(--d-border);
+      background: transparent;
+      color: var(--d-muted);
+      font-size: 11px;
+      font-weight: 550;
+      padding: 5px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .effort-stop-btn:hover { color: var(--d-fg); border-color: var(--d-accent); }
+    .effort-stop-btn.active {
+      background: var(--d-accent-soft);
+      border-color: var(--d-accent);
+      color: var(--d-fg);
+      font-weight: 700;
+    }
+
+    @keyframes agyBubbleRise {
+      0% { transform: translateY(0); opacity: 0; }
+      20% { opacity: 0.7; }
+      85% { opacity: 0.5; }
+      100% { transform: translateY(-76px); opacity: 0; }
+    }
+    .vial-bubble {
+      animation: agyBubbleRise 4.2s ease-in infinite;
+    }
+    .vial-bubble-b {
+      animation: agyBubbleRise 5.6s ease-in 1.4s infinite;
+    }
+
+    /* 4. 划词 / 思考块双语对照翻译浮条 */
+    .sel-trans-pill {
+      position: fixed;
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--d-accent);
+      background: var(--d-panel-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(16px);
+      box-shadow: var(--d-shadow);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      z-index: 2147483646;
+      animation: popIn 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sel-trans-pill.open { display: inline-flex; }
+    .sel-trans-pill:hover { background: var(--d-accent); color: var(--d-accent-fg); }
+
+    .trans-popover {
+      position: fixed;
+      pointer-events: auto;
+      width: min(440px, calc(100vw - 32px));
+      max-height: 52vh;
+      overflow: auto;
+      border-radius: 14px;
+      border: 1px solid var(--d-accent);
+      background: var(--d-panel-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(20px);
+      box-shadow: var(--d-shadow);
+      padding: 12px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 2147483646;
+      animation: popIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .trans-popover.open { display: flex; }
+    .trans-src {
+      font-size: 11.5px;
+      color: var(--d-muted);
+      line-height: 1.5;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--d-border);
+      white-space: pre-wrap;
+    }
+    .trans-zh {
+      font-size: 13px;
+      color: var(--d-fg);
+      line-height: 1.65;
+      white-space: pre-wrap;
+    }
+  `;
+}
