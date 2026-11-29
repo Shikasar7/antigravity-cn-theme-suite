@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '3.8.0',
+  [string]$Version = '3.9.0',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -78,6 +78,9 @@ $cleanConfig = [ordered]@{
   defaultScale             = '100'
   dockCorner               = 'bottom-right'
   pollIntervalMs           = 2500
+  bossKeyEnabled           = $true
+  closeToHide              = $true
+  bossKey                  = 'Alt+Shift+H'
   autoUpdate               = $true
   updateRepo               = $Repo
   updateCheckIntervalHours = 12

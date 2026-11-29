@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.8.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.0
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -62,7 +62,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       : 'viewport',
     contentWidth: (() => {
       const w = Number(initialConfig.defaultContentWidth);
-      return Number.isFinite(w) && w >= 640 && w <= 1120 ? Math.round(w) : 768;
+      return Number.isFinite(w) && w >= 560 && w <= 1360 ? Math.round(w) : 768;
+    })(),
+    contentOffset: (() => {
+      const o = Number(initialConfig.defaultContentOffset);
+      return Number.isFinite(o) && o >= -280 && o <= 280 ? Math.round(o) : 0;
     })(),
     lineHeight: (() => {
       const lh = Number(initialConfig.defaultLineHeight);
@@ -468,7 +472,11 @@ export function buildRuntimeScript(initialConfig = {}) {
           contentAlign: ['viewport', 'pane'].includes(parsed.contentAlign) ? parsed.contentAlign : PAYLOAD.defaults.contentAlign,
           contentWidth: (() => {
             const w = Number(parsed.contentWidth);
-            return Number.isFinite(w) && w >= 640 && w <= 1120 ? Math.round(w) : PAYLOAD.defaults.contentWidth;
+            return Number.isFinite(w) && w >= 560 && w <= 1360 ? Math.round(w) : PAYLOAD.defaults.contentWidth;
+          })(),
+          contentOffset: (() => {
+            const o = Number(parsed.contentOffset);
+            return Number.isFinite(o) && o >= -280 && o <= 280 ? Math.round(o) : PAYLOAD.defaults.contentOffset;
           })(),
           lineHeight: (() => {
             const lh = Number(parsed.lineHeight);
@@ -1291,7 +1299,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       cleanupReadingLayout();
       return;
     }
-    const colW = Math.min(1120, Math.max(640, Math.round(Number(state.contentWidth) || 768)));
+    const colW = Math.min(1360, Math.max(560, Math.round(Number(state.contentWidth) || 768)));
     const scalePct = Math.min(130, Math.max(85, Math.round(Number(state.scale) || 100)));
     const lh = Math.min(2.2, Math.max(1.4, Number(state.lineHeight) || 1.68)).toFixed(2);
     const pg = Math.min(24, Math.max(4, Math.round(Number(state.paraGap) || 10)));
@@ -1375,7 +1383,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
 
     const rs = document.documentElement.style;
-    if (!measureEl || state.contentAlign !== 'viewport') {
+    if (!measureEl) {
       rs.setProperty('--agy-col-pad-l', '0px');
       rs.setProperty('--agy-col-pad-r', '0px');
       return;
@@ -1387,9 +1395,12 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (wWin <= 0 || wPane <= 0) return;
 
     const colW = Math.min(Number(state.contentWidth) || 768, wPane - 48);
-    const delta = (wWin / 2) - (rect.left + rect.right) / 2;
-    const maxShift = Math.max(0, Math.floor((wPane - colW) / 2 - 20));
-    const shift = Math.max(-maxShift, Math.min(maxShift, Math.round(delta)));
+    const baseDelta = state.contentAlign === 'viewport'
+      ? ((wWin / 2) - (rect.left + rect.right) / 2)
+      : 0;
+    const userOffset = Math.min(280, Math.max(-280, Math.round(Number(state.contentOffset) || 0)));
+    const maxShift = Math.max(0, Math.floor((wPane - colW) / 2 - 16));
+    const shift = Math.max(-maxShift, Math.min(maxShift, Math.round(baseDelta + userOffset)));
 
     if (shift < 0) {
       rs.setProperty('--agy-col-pad-l', '0px');
@@ -4145,7 +4156,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.8.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.9.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -4209,7 +4220,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v3.8.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v3.9.0</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -4265,8 +4276,12 @@ export function buildRuntimeScript(initialConfig = {}) {
             '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
               '<div class="row"><span class="row-label">正文对齐</span><div class="seg">' + alignBtns + '</div></div>' +
               '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>正文水平位置微调</span><span class="typo-val" data-val-for="contentOffset">' + ((Number(state.contentOffset) || 0) === 0 ? '居中' : ((Number(state.contentOffset) > 0 ? '右偏 +' : '左偏 ') + Number(state.contentOffset) + 'px')) + '</span></div>' +
+                '<input type="range" class="typo-range" data-typo-range="contentOffset" min="-280" max="280" step="4" value="' + (Number(state.contentOffset) || 0) + '" />' +
+              '</div>' +
+              '<div class="typo-slider-row">' +
                 '<div class="typo-head"><span>正文栏宽度</span><span class="typo-val" data-val-for="contentWidth">' + (Number(state.contentWidth) || 768) + 'px</span></div>' +
-                '<input type="range" class="typo-range" data-typo-range="contentWidth" min="640" max="1120" step="16" value="' + (Number(state.contentWidth) || 768) + '" />' +
+                '<input type="range" class="typo-range" data-typo-range="contentWidth" min="560" max="1360" step="8" value="' + (Number(state.contentWidth) || 768) + '" />' +
               '</div>' +
               '<div class="typo-slider-row">' +
                 '<div class="typo-head"><span>文字大小缩放</span><span class="typo-val" data-val-for="scale">' + state.scale + '%</span></div>' +
@@ -4292,7 +4307,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.8.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.0</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -4339,7 +4354,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.8.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.0')));
       }
     });
   }
@@ -4366,7 +4381,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.8.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.0</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -4484,10 +4499,12 @@ export function buildRuntimeScript(initialConfig = {}) {
       syncAndRender('缩放 · ' + scaleId + '%');
     } else if (contentAlignId) {
       state.contentAlign = contentAlignId;
+      state.contentOffset = 0;
       syncAndRender(contentAlignId === 'viewport' ? '正文对齐 · 视觉绝对居中' : '正文对齐 · 原生区域居中');
     } else if (action === 'reset-typography') {
       state.contentAlign = 'viewport';
       state.contentWidth = 768;
+      state.contentOffset = 0;
       state.scale = '100';
       state.lineHeight = 1.68;
       state.paraGap = 10;
@@ -4593,6 +4610,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (rangeKey === 'contentWidth') {
         state.contentWidth = Math.round(val);
         display = state.contentWidth + 'px';
+      } else if (rangeKey === 'contentOffset') {
+        state.contentOffset = Math.round(val);
+        display = state.contentOffset === 0 ? '居中' : ((state.contentOffset > 0 ? '右偏 +' : '左偏 ') + state.contentOffset + 'px');
       } else if (rangeKey === 'scale') {
         state.scale = String(Math.round(val));
         display = state.scale + '%';
@@ -4792,7 +4812,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.8.0',
+    version: '3.9.0',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -4869,7 +4889,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     },
     setTypography(opts = {}) {
       if (['viewport', 'pane'].includes(opts.contentAlign)) state.contentAlign = opts.contentAlign;
-      if (Number.isFinite(Number(opts.contentWidth))) state.contentWidth = Math.min(1120, Math.max(640, Math.round(Number(opts.contentWidth))));
+      if (Number.isFinite(Number(opts.contentWidth))) state.contentWidth = Math.min(1360, Math.max(560, Math.round(Number(opts.contentWidth))));
+      if (Number.isFinite(Number(opts.contentOffset))) state.contentOffset = Math.min(280, Math.max(-280, Math.round(Number(opts.contentOffset))));
       if (Number.isFinite(Number(opts.scale))) state.scale = String(Math.min(130, Math.max(85, Math.round(Number(opts.scale)))));
       if (Number.isFinite(Number(opts.lineHeight))) state.lineHeight = Number(Math.min(2.2, Math.max(1.4, Number(opts.lineHeight))).toFixed(2));
       if (Number.isFinite(Number(opts.paraGap))) state.paraGap = Math.min(24, Math.max(4, Math.round(Number(opts.paraGap))));
@@ -4936,7 +4957,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.8.0',
+    version: '3.9.0',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

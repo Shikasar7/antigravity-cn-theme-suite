@@ -129,6 +129,7 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /syncReadingLayout/);
   assert.match(runtimeSrc, /data-agy-chat-col/);
   assert.match(runtimeSrc, /data-typo-range/);
+  assert.match(runtimeSrc, /contentOffset/);
   assert.match(runtimeSrc, /data-custom-font/);
   assert.match(stormCss, /--agy-col-pad-r/);
   assert.match(stormCss, /--agy-para-gap/);

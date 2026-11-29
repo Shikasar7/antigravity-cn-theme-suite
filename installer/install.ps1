@@ -85,7 +85,7 @@ function Read-Choice {
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "          Antigravity 美化汉化套件 一键安装器" -ForegroundColor Cyan
-Write-Host "   v3.8.0 | 六套主题含黑银丝绸/液态玻璃/P5绯墨 | 零闪烁汉化、点×瞬隐与热更新" -ForegroundColor DarkCyan
+Write-Host "   v3.9.0 | 六套主题含黑银丝绸/液态玻璃/P5绯墨 | 视觉居中排版、点×瞬隐与热更新" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
