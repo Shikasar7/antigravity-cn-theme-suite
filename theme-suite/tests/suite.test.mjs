@@ -126,6 +126,12 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /class="chip-ico"/);
   assert.match(runtimeSrc, /toggle-boss-key/);
   assert.match(runtimeSrc, /boss-hide-now/);
+  assert.match(runtimeSrc, /syncReadingLayout/);
+  assert.match(runtimeSrc, /data-agy-chat-col/);
+  assert.match(runtimeSrc, /data-typo-range/);
+  assert.match(runtimeSrc, /data-custom-font/);
+  assert.match(stormCss, /--agy-col-pad-r/);
+  assert.match(stormCss, /--agy-para-gap/);
   assert.doesNotMatch(runtimeSrc, /🎨|🧲|🧪|🛠|📂|🧹/);
   assert.match(stormCss, /agy-ctx-compacted-badge/);
   assert.match(stormCss, /agy-ctx-compact-btn/);

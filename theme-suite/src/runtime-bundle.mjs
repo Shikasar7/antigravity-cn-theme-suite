@@ -51,10 +51,27 @@ export function buildRuntimeScript(initialConfig = {}) {
       ? initialConfig.darkPair
       : 'midnight',
     font: FONT_PRESETS[initialConfig.defaultFont] ? initialConfig.defaultFont : 'sarasa',
+    customFont: typeof initialConfig.defaultCustomFont === 'string' ? initialConfig.defaultCustomFont.trim().slice(0, 80) : '',
     radius: RADIUS_PRESETS[initialConfig.defaultRadius] ? initialConfig.defaultRadius : 'balanced',
-    scale: SCALE_PRESETS.includes(String(initialConfig.defaultScale))
-      ? String(initialConfig.defaultScale)
-      : '100',
+    scale: (() => {
+      const n = Number(initialConfig.defaultScale);
+      return Number.isFinite(n) && n >= 85 && n <= 130 ? String(Math.round(n)) : '100';
+    })(),
+    contentAlign: ['viewport', 'pane'].includes(initialConfig.defaultContentAlign)
+      ? initialConfig.defaultContentAlign
+      : 'viewport',
+    contentWidth: (() => {
+      const w = Number(initialConfig.defaultContentWidth);
+      return Number.isFinite(w) && w >= 640 && w <= 1120 ? Math.round(w) : 768;
+    })(),
+    lineHeight: (() => {
+      const lh = Number(initialConfig.defaultLineHeight);
+      return Number.isFinite(lh) && lh >= 1.4 && lh <= 2.2 ? Number(lh.toFixed(2)) : 1.68;
+    })(),
+    paraGap: (() => {
+      const pg = Number(initialConfig.defaultParaGap);
+      return Number.isFinite(pg) && pg >= 4 && pg <= 24 ? Math.round(pg) : 10;
+    })(),
     dockCorner: ['bottom-right', 'top-right', 'bottom-left'].includes(initialConfig.dockCorner)
       ? initialConfig.dockCorner
       : 'bottom-right',
@@ -207,14 +224,31 @@ export function buildRuntimeScript(initialConfig = {}) {
     return val;
   }
 
+  function resolveFontStack(state) {
+    const preset = PAYLOAD.fonts[state.font] || PAYLOAD.fonts.sarasa;
+    const rawCustom = String(state.customFont || '').replace(/[;{}<>\\r\\n]/g, '').trim();
+    if (!rawCustom) return preset.sans;
+    const formatted = rawCustom
+      .split(',')
+      .map((s) => s.trim().replace(/^["']|["']$/g, ''))
+      .filter(Boolean)
+      .map((name) => (/[\\s]/.test(name) ? ('"' + name + '"') : name))
+      .join(', ');
+    return formatted ? (formatted + ', ' + preset.sans) : preset.sans;
+  }
+
   function compileThemeCss(state) {
     if (!state.theme || state.theme === 'native' || !PAYLOAD.themes[state.theme]) {
       return '';
     }
     const theme = PAYLOAD.themes[state.theme];
     const font = PAYLOAD.fonts[state.font] || PAYLOAD.fonts.sarasa;
+    const fontSans = resolveFontStack(state);
     const radius = PAYLOAD.radii[state.radius] || PAYLOAD.radii.balanced;
-    const scalePct = PAYLOAD.scales.includes(String(state.scale)) ? Number(state.scale) : 100;
+    const rawScale = Number(state.scale);
+    const scalePct = Number.isFinite(rawScale) ? Math.min(130, Math.max(85, Math.round(rawScale))) : 100;
+    const lineHeightVal = Number.isFinite(Number(state.lineHeight)) ? Math.min(2.2, Math.max(1.4, Number(state.lineHeight))).toFixed(2) : '1.68';
+    const paraGapVal = Number.isFinite(Number(state.paraGap)) ? Math.min(24, Math.max(4, Math.round(Number(state.paraGap)))) : 10;
     const t = theme.tokens;
     const sel = 'html[' + ATTR_THEME + '="' + theme.id + '"]';
     const optCss = (PAYLOAD.opticalPageCss[theme.id] && PAYLOAD.opticalPageCss[theme.id][state.optical]) || '';
@@ -317,14 +351,16 @@ export function buildRuntimeScript(initialConfig = {}) {
       '--chart-4: ' + formatToken(t.chart4) + ' !important;',
       '--chart-5: ' + formatToken(t.chart5) + ' !important;',
       '--chart-6: ' + formatToken(t.chart6) + ' !important;',
-      '--font-sans: ' + font.sans + ' !important;',
-      '--default-font-family: ' + font.sans + ' !important;',
+      '--font-sans: ' + fontSans + ' !important;',
+      '--default-font-family: ' + fontSans + ' !important;',
       '--font-mono: ' + font.mono + ' !important;',
       '--default-mono-font-family: ' + font.mono + ' !important;',
       '--editor-font-family: ' + font.mono + ' !important;',
       '--radius: ' + radius.md + ' !important;',
-      '--agy-font-sans: ' + font.sans + ';',
+      '--agy-font-sans: ' + fontSans + ';',
       '--agy-font-mono: ' + font.mono + ';',
+      '--agy-line-height: ' + lineHeightVal + ';',
+      '--agy-para-gap: ' + paraGapVal + 'px;',
       '--agy-radius-sm: ' + radius.sm + ';',
       '--agy-radius-md: ' + radius.md + ';',
       '--agy-radius-lg: ' + radius.lg + ';',
@@ -385,6 +421,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     moon: '<path d="M12.4 9.6A5.2 5.2 0 0 1 6.4 3.6a5.4 5.4 0 1 0 6 6Z" fill="currentColor" fill-opacity="0.16"/>',
     award: '<path d="M4.4 2.8h7.2v10.6L8 10.9l-3.6 2.5V2.8Z" fill="currentColor" fill-opacity="0.16"/>',
     crown: '<path d="M2.5 11.8 3.6 5.2 6.6 8 8 3.8 9.4 8l3-2.8 1.1 6.6H2.5Z" fill="currentColor" fill-opacity="0.16"/>',
+    alignCenter: '<path d="M2.5 3.5h11M4.5 6.8h7M3.2 10.1h9.6M5.2 13.3h5.6"/>',
   };
 
   function uiIcon(name, size) {
@@ -422,8 +459,25 @@ export function buildRuntimeScript(initialConfig = {}) {
           lightPair: ['warm-paper', 'frosted-ceramic', 'crimson-ink'].includes(parsed.lightPair) ? parsed.lightPair : PAYLOAD.defaults.lightPair,
           darkPair: ['midnight', 'warm-obsidian', 'storm-glass'].includes(parsed.darkPair) ? parsed.darkPair : PAYLOAD.defaults.darkPair,
           font: PAYLOAD.fonts[parsed.font] ? parsed.font : PAYLOAD.defaults.font,
+          customFont: typeof parsed.customFont === 'string' ? parsed.customFont.trim().slice(0, 80) : PAYLOAD.defaults.customFont,
           radius: PAYLOAD.radii[parsed.radius] ? parsed.radius : PAYLOAD.defaults.radius,
-          scale: PAYLOAD.scales.includes(String(parsed.scale)) ? String(parsed.scale) : PAYLOAD.defaults.scale,
+          scale: (() => {
+            const n = Number(parsed.scale);
+            return Number.isFinite(n) && n >= 85 && n <= 130 ? String(Math.round(n)) : PAYLOAD.defaults.scale;
+          })(),
+          contentAlign: ['viewport', 'pane'].includes(parsed.contentAlign) ? parsed.contentAlign : PAYLOAD.defaults.contentAlign,
+          contentWidth: (() => {
+            const w = Number(parsed.contentWidth);
+            return Number.isFinite(w) && w >= 640 && w <= 1120 ? Math.round(w) : PAYLOAD.defaults.contentWidth;
+          })(),
+          lineHeight: (() => {
+            const lh = Number(parsed.lineHeight);
+            return Number.isFinite(lh) && lh >= 1.4 && lh <= 2.2 ? Number(lh.toFixed(2)) : PAYLOAD.defaults.lineHeight;
+          })(),
+          paraGap: (() => {
+            const pg = Number(parsed.paraGap);
+            return Number.isFinite(pg) && pg >= 4 && pg <= 24 ? Math.round(pg) : PAYLOAD.defaults.paraGap;
+          })(),
           dockCorner: ['bottom-right', 'top-right', 'bottom-left'].includes(parsed.dockCorner)
             ? parsed.dockCorner
             : PAYLOAD.defaults.dockCorner,
@@ -449,7 +503,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   let state = loadState();
   let panelOpen = false;
   let panelTab = 'appearance'; // 'appearance' | 'features' | 'system'
-  const panelAccordions = { visual: false, dock: false, dev: false };
+  const panelAccordions = { visual: false, typography: false, dock: false, dev: false };
   let vialCardOpen = false;
   let translatedCount = 0;
   let silkEngine = null;
@@ -1204,10 +1258,150 @@ export function buildRuntimeScript(initialConfig = {}) {
         computeTelemetry();
         renderVial();
         syncComposerInlineWidgets();
+        syncReadingLayout();
         syncPromptTimeline();
       }, 150);
     }
   });
+
+  // ---------------- 正文视觉居中与自由排版引擎 ----------------
+  let readingPaneRo = null;
+  let readingPaneEl = null;
+
+  function cleanupReadingLayout() {
+    if (readingPaneRo) {
+      try { readingPaneRo.disconnect(); } catch (_) {}
+      readingPaneRo = null;
+    }
+    readingPaneEl = null;
+    document.querySelectorAll('[data-agy-chat-col="1"]').forEach((el) => el.removeAttribute('data-agy-chat-col'));
+    document.querySelectorAll('[data-agy-chat-wrap="1"]').forEach((el) => el.removeAttribute('data-agy-chat-wrap'));
+    const rs = document.documentElement.style;
+    rs.removeProperty('--agy-col-max-w');
+    rs.removeProperty('--agy-col-pad-l');
+    rs.removeProperty('--agy-col-pad-r');
+    rs.removeProperty('--agy-line-height');
+    rs.removeProperty('--agy-para-gap');
+    rs.removeProperty('font-size');
+  }
+
+  function applyLiveTypographyVars() {
+    const rs = document.documentElement.style;
+    if (state.theme === 'native' || !PAYLOAD.themes[state.theme]) {
+      cleanupReadingLayout();
+      return;
+    }
+    const colW = Math.min(1120, Math.max(640, Math.round(Number(state.contentWidth) || 768)));
+    const scalePct = Math.min(130, Math.max(85, Math.round(Number(state.scale) || 100)));
+    const lh = Math.min(2.2, Math.max(1.4, Number(state.lineHeight) || 1.68)).toFixed(2);
+    const pg = Math.min(24, Math.max(4, Math.round(Number(state.paraGap) || 10)));
+    rs.setProperty('--agy-col-max-w', colW + 'px');
+    rs.setProperty('--agy-line-height', lh);
+    rs.setProperty('--agy-para-gap', pg + 'px');
+    rs.setProperty('font-size', scalePct + '%');
+  }
+
+  function syncReadingLayout() {
+    if (state.theme === 'native' || !PAYLOAD.themes[state.theme]) {
+      cleanupReadingLayout();
+      return;
+    }
+    applyLiveTypographyVars();
+
+    const composer = document.querySelector('.surface-composer-card');
+    let composerCol = null;
+    let composerWrap = null;
+    let paneEl = null;
+
+    if (composer) {
+      let cur = composer;
+      for (let i = 0; i < 10 && cur && cur !== document.body; i++) {
+        const mw = getComputedStyle(cur).maxWidth;
+        if (cur.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+          composerCol = cur;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+      if (composerCol && composerCol.parentElement) {
+        composerWrap = composerCol.parentElement;
+        paneEl = composerWrap.parentElement;
+      }
+    }
+
+    let msgCol = null;
+    let msgWrap = null;
+    if (paneEl) {
+      const candidates = paneEl.querySelectorAll('div.mx-auto.w-full');
+      for (const el of candidates) {
+        if (el.closest('#' + HOST_ID)) continue;
+        const mw = getComputedStyle(el).maxWidth;
+        if (el.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+          msgCol = el;
+          msgWrap = el.parentElement;
+          break;
+        }
+      }
+    }
+    if (!msgCol) {
+      const bubble = document.querySelector('[data-testid="user-message-bubble"], .agy-user-bubble');
+      let cur = bubble;
+      for (let i = 0; i < 16 && cur && cur !== document.body; i++) {
+        const mw = getComputedStyle(cur).maxWidth;
+        if (cur.getAttribute('data-agy-chat-col') === '1' || (cur.classList && cur.classList.contains('mx-auto') && mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+          msgCol = cur;
+          msgWrap = cur.parentElement;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    if (composerCol) composerCol.setAttribute('data-agy-chat-col', '1');
+    if (composerWrap) composerWrap.setAttribute('data-agy-chat-wrap', '1');
+    if (msgCol) msgCol.setAttribute('data-agy-chat-col', '1');
+    if (msgWrap) msgWrap.setAttribute('data-agy-chat-wrap', '1');
+
+    const measureEl = paneEl || msgWrap || composerWrap;
+    if (measureEl && typeof ResizeObserver === 'function' && measureEl !== readingPaneEl) {
+      if (readingPaneRo) {
+        try { readingPaneRo.disconnect(); } catch (_) {}
+      }
+      readingPaneEl = measureEl;
+      readingPaneRo = new ResizeObserver(() => {
+        if (state.theme !== 'native') syncReadingLayout();
+      });
+      try { readingPaneRo.observe(measureEl); } catch (_) {}
+    }
+
+    const rs = document.documentElement.style;
+    if (!measureEl || state.contentAlign !== 'viewport') {
+      rs.setProperty('--agy-col-pad-l', '0px');
+      rs.setProperty('--agy-col-pad-r', '0px');
+      return;
+    }
+
+    const rect = measureEl.getBoundingClientRect();
+    const wWin = window.innerWidth || 0;
+    const wPane = rect.width || 0;
+    if (wWin <= 0 || wPane <= 0) return;
+
+    const colW = Math.min(Number(state.contentWidth) || 768, wPane - 48);
+    const delta = (wWin / 2) - (rect.left + rect.right) / 2;
+    const maxShift = Math.max(0, Math.floor((wPane - colW) / 2 - 20));
+    const shift = Math.max(-maxShift, Math.min(maxShift, Math.round(delta)));
+
+    if (shift < 0) {
+      rs.setProperty('--agy-col-pad-l', '0px');
+      rs.setProperty('--agy-col-pad-r', (Math.abs(shift) * 2) + 'px');
+    } else if (shift > 0) {
+      rs.setProperty('--agy-col-pad-l', (shift * 2) + 'px');
+      rs.setProperty('--agy-col-pad-r', '0px');
+    } else {
+      rs.setProperty('--agy-col-pad-l', '0px');
+      rs.setProperty('--agy-col-pad-r', '0px');
+    }
+  }
 
   // ---------------- 应用样式到页面 ----------------
   function applyTheme() {
@@ -1219,6 +1413,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       html.removeAttribute(ATTR_THEME);
       html.classList.toggle('dark', ORIG_META.hadDark);
       html.classList.toggle('light', ORIG_META.hadLight);
+      cleanupReadingLayout();
       syncSilkWavesBackground();
       if (hasNativeBridge()) {
         try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: 'auto' })); } catch (_) {}
@@ -1242,6 +1437,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       (document.head || document.documentElement).appendChild(styleEl);
     }
     styleEl.textContent = compileThemeCss(state);
+    syncReadingLayout();
     syncSilkWavesBackground();
     if (hasNativeBridge()) {
       try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: theme.mode })); } catch (_) {}
@@ -1579,6 +1775,70 @@ export function buildRuntimeScript(initialConfig = {}) {
       border-radius: 7px;
       background: var(--d-hover);
     }
+    .typo-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .typo-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--d-fg);
+    }
+    .typo-val {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--d-hover);
+      color: var(--d-muted);
+    }
+    .typo-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--d-border);
+      outline: none;
+      cursor: pointer;
+    }
+    .typo-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--d-accent);
+      border: 2px solid var(--d-bg);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+      transition: transform 140ms ease;
+    }
+    .typo-range::-webkit-slider-thumb:hover { transform: scale(1.14); }
+    .font-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .font-input {
+      flex: 1;
+      min-width: 0;
+      height: 27px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      color: var(--d-fg);
+      font-size: 11.5px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 140ms ease;
+    }
+    .font-input:focus { border-color: var(--d-accent); }
+    .font-input::placeholder { color: var(--d-muted); opacity: 0.72; }
 
     .head {
       display: flex;
@@ -3856,7 +4116,16 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     const optLabelMap = { off: '关闭', soft: '柔光', immersive: '沉浸' };
     const dockModeLabelMap = { floating: '常规', edge: '贴边', topbar: '顶栏' };
-    const visualSummary = (optLabelMap[state.optical] || state.optical) + ' · ' + ((PAYLOAD.fonts[state.font] && PAYLOAD.fonts[state.font].label) || '更纱') + ' · ' + state.scale + '%';
+    const visualSummary = (optLabelMap[state.optical] || state.optical) + ' · ' + ((PAYLOAD.radii[state.radius] && PAYLOAD.radii[state.radius].label) || '优雅');
+    const alignLabel = state.contentAlign === 'viewport' ? '视觉居中' : '原生居中';
+    const typoSummary = alignLabel + ' · ' + (Number(state.contentWidth) || 768) + 'px · ' + state.scale + '%';
+    const alignBtns = [
+      { id: 'viewport', label: '视觉居中' },
+      { id: 'pane', label: '原生居中' },
+    ].map((a) =>
+      '<button type="button" class="seg-btn' + (state.contentAlign === a.id ? ' active' : '') + '" data-content-align="' + a.id + '">' + a.label + '</button>'
+    ).join('');
+    const safeCustomFontAttr = String(state.customFont || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const dockSummary = state.dockMode === 'topbar'
       ? '已收纳至顶栏'
       : ((dockModeLabelMap[state.dockMode] || '常规') + ' · ' + (cornerLabels[state.dockCorner] || '右下角'));
@@ -3980,14 +4249,42 @@ export function buildRuntimeScript(initialConfig = {}) {
           '</button>' +
           '<div class="acc-card' + (panelAccordions.visual ? ' open' : '') + '" data-acc="visual">' +
             '<button type="button" class="acc-head" data-acc-toggle="visual" aria-expanded="' + (panelAccordions.visual ? 'true' : 'false') + '">' +
-              '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('sparkles', 13) + '</span><span>光学动效与排版细节</span></span>' +
+              '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('sparkles', 13) + '</span><span>光学动效与圆角</span></span>' +
               '<span class="acc-head-r"><span class="acc-summary">' + visualSummary + '</span>' + chevronSvg + '</span>' +
             '</button>' +
             '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
               '<div class="row"><span class="row-label">光学动效 <span class="kbd">Alt+⇧+O</span></span><div class="seg">' + optBtns + '</div></div>' +
-              '<div class="row"><span class="row-label">中文字体</span><div class="seg">' + fontBtns + '</div></div>' +
               '<div class="row"><span class="row-label">圆角质感</span><div class="seg">' + radiusBtns + '</div></div>' +
-              '<div class="row"><span class="row-label">字号缩放</span><div class="seg">' + scaleBtns + '</div></div>' +
+            '</div></div></div>' +
+          '</div>' +
+          '<div class="acc-card' + (panelAccordions.typography ? ' open' : '') + '" data-acc="typography">' +
+            '<button type="button" class="acc-head" data-acc-toggle="typography" aria-expanded="' + (panelAccordions.typography ? 'true' : 'false') + '">' +
+              '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('alignCenter', 13) + '</span><span>正文居中与阅读排版</span></span>' +
+              '<span class="acc-head-r"><span class="acc-summary" data-typo-summary>' + typoSummary + '</span>' + chevronSvg + '</span>' +
+            '</button>' +
+            '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
+              '<div class="row"><span class="row-label">正文对齐</span><div class="seg">' + alignBtns + '</div></div>' +
+              '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>正文栏宽度</span><span class="typo-val" data-val-for="contentWidth">' + (Number(state.contentWidth) || 768) + 'px</span></div>' +
+                '<input type="range" class="typo-range" data-typo-range="contentWidth" min="640" max="1120" step="16" value="' + (Number(state.contentWidth) || 768) + '" />' +
+              '</div>' +
+              '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>文字大小缩放</span><span class="typo-val" data-val-for="scale">' + state.scale + '%</span></div>' +
+                '<input type="range" class="typo-range" data-typo-range="scale" min="85" max="130" step="1" value="' + state.scale + '" />' +
+              '</div>' +
+              '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>正文行高</span><span class="typo-val" data-val-for="lineHeight">' + Number(state.lineHeight || 1.68).toFixed(2) + '</span></div>' +
+                '<input type="range" class="typo-range" data-typo-range="lineHeight" min="1.45" max="2.15" step="0.05" value="' + Number(state.lineHeight || 1.68).toFixed(2) + '" />' +
+              '</div>' +
+              '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>段落间距</span><span class="typo-val" data-val-for="paraGap">' + (Number(state.paraGap) || 10) + 'px</span></div>' +
+                '<input type="range" class="typo-range" data-typo-range="paraGap" min="4" max="24" step="1" value="' + (Number(state.paraGap) || 10) + '" />' +
+              '</div>' +
+              '<div class="row"><span class="row-label">中文字体</span><div class="seg">' + fontBtns + '</div></div>' +
+              '<div class="font-input-row">' +
+                '<input type="text" class="font-input" data-custom-font="1" value="' + safeCustomFontAttr + '" placeholder="自定义字体名（如 PingFang SC / 微软雅黑）" />' +
+                '<button type="button" class="mini-act-btn" data-action="reset-typography" title="恢复默认居中与排版">重置</button>' +
+              '</div>' +
             '</div></div></div>' +
           '</div>' +
         '</div>';
@@ -4164,6 +4461,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     const fontId = btn.getAttribute('data-font-id');
     const radiusId = btn.getAttribute('data-radius-id');
     const scaleId = btn.getAttribute('data-scale-id');
+    const contentAlignId = btn.getAttribute('data-content-align');
     const dockModeId = btn.getAttribute('data-dock-mode');
     const dockCornerId = btn.getAttribute('data-dock-corner');
     const action = btn.getAttribute('data-action');
@@ -4184,6 +4482,18 @@ export function buildRuntimeScript(initialConfig = {}) {
     } else if (scaleId) {
       state.scale = scaleId;
       syncAndRender('缩放 · ' + scaleId + '%');
+    } else if (contentAlignId) {
+      state.contentAlign = contentAlignId;
+      syncAndRender(contentAlignId === 'viewport' ? '正文对齐 · 视觉绝对居中' : '正文对齐 · 原生区域居中');
+    } else if (action === 'reset-typography') {
+      state.contentAlign = 'viewport';
+      state.contentWidth = 768;
+      state.scale = '100';
+      state.lineHeight = 1.68;
+      state.paraGap = 10;
+      state.font = 'sarasa';
+      state.customFont = '';
+      syncAndRender('已恢复默认居中与阅读排版');
     } else if (dockModeId) {
       state.dockMode = dockModeId;
       const modeNames = { floating: '常规悬浮', edge: '贴边半隐', topbar: '收纳至顶栏' };
@@ -4267,6 +4577,63 @@ export function buildRuntimeScript(initialConfig = {}) {
     } else if (action === 'close') {
       panelOpen = false;
       renderDock();
+    }
+  });
+
+  // 排版滑块与自定义字体 60fps 实时响应（原位更新 CSS 变量与读数，不重建面板 DOM 避免断拖）
+  let customFontTimer = null;
+  panel.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t) return;
+    const rangeKey = t.getAttribute && t.getAttribute('data-typo-range');
+    if (rangeKey) {
+      const val = Number(t.value);
+      if (!Number.isFinite(val)) return;
+      let display = '';
+      if (rangeKey === 'contentWidth') {
+        state.contentWidth = Math.round(val);
+        display = state.contentWidth + 'px';
+      } else if (rangeKey === 'scale') {
+        state.scale = String(Math.round(val));
+        display = state.scale + '%';
+      } else if (rangeKey === 'lineHeight') {
+        state.lineHeight = Number(val.toFixed(2));
+        display = state.lineHeight.toFixed(2);
+      } else if (rangeKey === 'paraGap') {
+        state.paraGap = Math.round(val);
+        display = state.paraGap + 'px';
+      }
+      const badge = panel.querySelector('[data-val-for="' + rangeKey + '"]');
+      if (badge) badge.textContent = display;
+      const sumEl = panel.querySelector('[data-typo-summary]');
+      if (sumEl) {
+        sumEl.textContent = (state.contentAlign === 'viewport' ? '视觉居中' : '原生居中') + ' · ' + state.contentWidth + 'px · ' + state.scale + '%';
+      }
+      syncReadingLayout();
+      return;
+    }
+    if (t.getAttribute && t.getAttribute('data-custom-font') === '1') {
+      state.customFont = String(t.value || '').trim().slice(0, 80);
+      if (customFontTimer) clearTimeout(customFontTimer);
+      customFontTimer = setTimeout(() => {
+        customFontTimer = null;
+        saveState(state);
+        applyTheme();
+      }, 220);
+    }
+  });
+
+  panel.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t) return;
+    if (t.getAttribute && t.getAttribute('data-typo-range')) {
+      saveState(state);
+      applyTheme();
+    } else if (t.getAttribute && t.getAttribute('data-custom-font') === '1') {
+      state.customFont = String(t.value || '').trim().slice(0, 80);
+      saveState(state);
+      applyTheme();
+      if (state.customFont) showToast('已应用自定义字体 · ' + state.customFont);
     }
   });
 
@@ -4412,6 +4779,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('storage', onStorage);
     window.addEventListener('resize', onChatScroll, { passive: true });
+    window.addEventListener('resize', syncReadingLayout, { passive: true });
     if (darkMql && darkMql.addEventListener) {
       darkMql.addEventListener('change', onSystemSchemeChange);
     }
@@ -4493,10 +4861,20 @@ export function buildRuntimeScript(initialConfig = {}) {
       return this.getState();
     },
     setScale(scaleVal) {
-      const s = String(scaleVal);
-      if (!PAYLOAD.scales.includes(s)) throw new Error('未知缩放值: ' + s);
-      state.scale = s;
-      syncAndRender('缩放 · ' + s + '%');
+      const n = Number(scaleVal);
+      if (!Number.isFinite(n) || n < 85 || n > 130) throw new Error('缩放范围需在 85~130 之间: ' + scaleVal);
+      state.scale = String(Math.round(n));
+      syncAndRender('缩放 · ' + state.scale + '%');
+      return this.getState();
+    },
+    setTypography(opts = {}) {
+      if (['viewport', 'pane'].includes(opts.contentAlign)) state.contentAlign = opts.contentAlign;
+      if (Number.isFinite(Number(opts.contentWidth))) state.contentWidth = Math.min(1120, Math.max(640, Math.round(Number(opts.contentWidth))));
+      if (Number.isFinite(Number(opts.scale))) state.scale = String(Math.min(130, Math.max(85, Math.round(Number(opts.scale)))));
+      if (Number.isFinite(Number(opts.lineHeight))) state.lineHeight = Number(Math.min(2.2, Math.max(1.4, Number(opts.lineHeight))).toFixed(2));
+      if (Number.isFinite(Number(opts.paraGap))) state.paraGap = Math.min(24, Math.max(4, Math.round(Number(opts.paraGap))));
+      if (typeof opts.customFont === 'string') state.customFont = opts.customFont.trim().slice(0, 80);
+      syncAndRender('已更新阅读排版');
       return this.getState();
     },
     togglePanel(force) {
@@ -4526,10 +4904,13 @@ export function buildRuntimeScript(initialConfig = {}) {
       window.removeEventListener('pointercancel', onEffortTrackPointerUp);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('storage', onStorage);
+      if (customFontTimer) clearTimeout(customFontTimer);
       window.removeEventListener('resize', onChatScroll);
+      window.removeEventListener('resize', syncReadingLayout);
       if (darkMql && darkMql.removeEventListener) {
         darkMql.removeEventListener('change', onSystemSchemeChange);
       }
+      cleanupReadingLayout();
       cleanupComposerInlineWidgets();
       cleanupCodeFolds();
       document.documentElement.classList.remove('agy-silent-menu-pick');

@@ -1736,6 +1736,54 @@ ${sel} a[href^="file://"]:hover {
   background: color-mix(in srgb, ${t.link} ${isLight ? '18%' : '22%'}, transparent) !important;
   border-color: color-mix(in srgb, ${t.link} 54%, transparent) !important;
 }
+
+/* 正文视觉居中（仿 Claude Code 屏幕对称居中）与宽度自由调节（零 transform，不破坏浮层定位） */
+${sel} [data-agy-chat-wrap="1"] {
+  padding-left: calc(16px + var(--agy-col-pad-l, 0px)) !important;
+  padding-right: calc(16px + var(--agy-col-pad-r, 0px)) !important;
+  box-sizing: border-box !important;
+  transition: padding-left 220ms cubic-bezier(0.22, 1, 0.36, 1), padding-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+${sel} [data-agy-chat-col="1"] {
+  max-width: var(--agy-col-max-w, 768px) !important;
+  transition: max-width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 对话正文行高与段落间距自由控制（仅作用于消息阅读区，零影响侧栏与编辑器） */
+${sel} [data-agy-chat-col="1"] .select-text,
+${sel} [data-agy-chat-col="1"] .prose,
+${sel} [data-agy-chat-col="1"] .leading-relaxed {
+  line-height: var(--agy-line-height, 1.68) !important;
+}
+${sel} [data-agy-chat-col="1"] .select-text p,
+${sel} [data-agy-chat-col="1"] .select-text li,
+${sel} [data-agy-chat-col="1"] .prose p,
+${sel} [data-agy-chat-col="1"] .prose li {
+  line-height: var(--agy-line-height, 1.68) !important;
+}
+${sel} [data-agy-chat-col="1"] .select-text > p + p,
+${sel} [data-agy-chat-col="1"] .select-text > p + ul,
+${sel} [data-agy-chat-col="1"] .select-text > p + ol,
+${sel} [data-agy-chat-col="1"] .select-text > ul + p,
+${sel} [data-agy-chat-col="1"] .select-text > ol + p,
+${sel} [data-agy-chat-col="1"] .select-text > pre + p,
+${sel} [data-agy-chat-col="1"] .select-text > p + pre,
+${sel} [data-agy-chat-col="1"] .select-text > div + p,
+${sel} [data-agy-chat-col="1"] .select-text > p + div,
+${sel} [data-agy-chat-col="1"] .prose > p + p {
+  margin-top: var(--agy-para-gap, 10px) !important;
+}
+${sel} [data-agy-chat-col="1"] .select-text li + li,
+${sel} [data-agy-chat-col="1"] .prose li + li {
+  margin-top: calc(var(--agy-para-gap, 10px) * 0.48) !important;
+}
+${sel} [data-agy-chat-col="1"] .select-text h1,
+${sel} [data-agy-chat-col="1"] .select-text h2,
+${sel} [data-agy-chat-col="1"] .select-text h3,
+${sel} [data-agy-chat-col="1"] .select-text h4 {
+  margin-top: calc(var(--agy-para-gap, 10px) * 1.35) !important;
+  margin-bottom: calc(var(--agy-para-gap, 10px) * 0.5) !important;
+}
 `.trim();
 }
 
