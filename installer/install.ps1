@@ -85,7 +85,7 @@ function Read-Choice {
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "          Antigravity 美化汉化套件 一键安装器" -ForegroundColor Cyan
-Write-Host "   v3.7.0 | 六套主题含黑银丝绸/液态玻璃/P5绯墨 | 零闪烁汉化与自动热更新" -ForegroundColor DarkCyan
+Write-Host "   v3.8.0 | 六套主题含黑银丝绸/液态玻璃/P5绯墨 | 零闪烁汉化、点×瞬隐与热更新" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -174,6 +174,9 @@ $cfgObj = [ordered]@{
   defaultScale            = '100'
   dockCorner               = 'bottom-right'
   pollIntervalMs           = 2500
+  bossKeyEnabled           = $true
+  closeToHide              = $true
+  bossKey                  = 'Alt+Shift+H'
   autoUpdate               = $true
   updateRepo               = 'Shikasar7/antigravity-cn-theme-suite'
   updateCheckIntervalHours = 12

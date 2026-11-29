@@ -12,6 +12,40 @@ function assertNodeWebSocket() {
 }
 
 /**
+ * 判断目标是否为可注入的 Antigravity 客户端页面目标（自动跳过 DevTools、扩展、data: 启动页及内置浏览器第三方网页）。
+ */
+export function isInjectablePageTarget(t) {
+  if (!t) return false;
+  if (t.type !== 'page' && t.type !== 'webview') return false;
+  const pageUrl = String(t.url || '');
+  if (!pageUrl || pageUrl === 'about:blank') return false;
+  if (pageUrl.startsWith('devtools://') || pageUrl.startsWith('chrome-extension://') || pageUrl.startsWith('data:')) return false;
+  // 跳过内置浏览器打开的外部第三方网站，仅挂载 Antigravity 客户端窗口
+  if (/^https?:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(pageUrl)) return false;
+  return true;
+}
+
+/**
+ * 获取浏览器级 CDP WebSocket 地址（/json/version），用于订阅 Target.setDiscoverTargets 毫秒级事件。
+ */
+export async function getBrowserWebSocketUrl({ host = '127.0.0.1', port = 9222, timeoutMs = 3000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://${host}:${port}/json/version`, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.webSocketDebuggerUrl === 'string' && data.webSocketDebuggerUrl
+      ? data.webSocketDebuggerUrl
+      : null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * 获取本地 CDP 端口上所有可注入的页面目标（自动过滤 DevTools 窗口与扩展后台页）。
  */
 export async function listPageTargets({ host = '127.0.0.1', port = 9222, timeoutMs = 3000 } = {}) {
@@ -28,15 +62,7 @@ export async function listPageTargets({ host = '127.0.0.1', port = 9222, timeout
       }
       const list = await res.json();
       if (!Array.isArray(list)) return [];
-      return list.filter((t) => {
-        if (!t || !t.webSocketDebuggerUrl) return false;
-        if (t.type !== 'page' && t.type !== 'webview') return false;
-        const pageUrl = String(t.url || '');
-        if (pageUrl.startsWith('devtools://') || pageUrl.startsWith('chrome-extension://') || pageUrl.startsWith('data:')) return false;
-        // 跳过内置浏览器打开的外部第三方网站，仅挂载 Antigravity 客户端窗口
-        if (/^https?:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(pageUrl)) return false;
-        return true;
-      });
+      return list.filter((t) => Boolean(t?.webSocketDebuggerUrl) && isInjectablePageTarget(t));
     } catch (err) {
       lastErr = err;
     } finally {
@@ -282,5 +308,60 @@ export async function attachPersistentTarget(target, scriptSource, onBridgeCall,
   return {
     session,
     result: evalRes?.result?.value ?? null,
+  };
+}
+
+/**
+ * 订阅浏览器级 CDP Target 事件（Target.setDiscoverTargets），在 Antigravity 新建窗口或从托盘重建窗口的
+ * 毫秒级瞬间触发 onTargetReady，彻底消除 2.5s 轮询延迟。
+ */
+export async function watchBrowserTargets({
+  host = '127.0.0.1',
+  port = 9222,
+  timeoutMs = 5000,
+  onTargetReady,
+  onTargetDestroyed,
+  onDisconnect,
+} = {}) {
+  const browserWsUrl = await getBrowserWebSocketUrl({ host, port, timeoutMs });
+  if (!browserWsUrl) return null;
+
+  const session = new CdpSession(browserWsUrl);
+  await session.connect(timeoutMs);
+
+  if (typeof onDisconnect === 'function') {
+    session.onClose(onDisconnect);
+  }
+
+  const dispatchInfo = (info) => {
+    if (!info || !info.targetId) return;
+    if (!isInjectablePageTarget(info)) return;
+    if (typeof onTargetReady === 'function') {
+      onTargetReady({
+        id: info.targetId,
+        type: info.type,
+        title: info.title || '',
+        url: info.url || '',
+        webSocketDebuggerUrl: `ws://${host}:${port}/devtools/page/${info.targetId}`,
+      });
+    }
+  };
+
+  session.onEvent((method, params) => {
+    if (method === 'Target.targetCreated' || method === 'Target.targetInfoChanged') {
+      dispatchInfo(params?.targetInfo);
+    } else if (method === 'Target.targetDestroyed') {
+      if (params?.targetId && typeof onTargetDestroyed === 'function') {
+        onTargetDestroyed(params.targetId);
+      }
+    }
+  });
+
+  await session.send('Target.setDiscoverTargets', { discover: true });
+  return {
+    session,
+    close() {
+      session.close();
+    },
   };
 }

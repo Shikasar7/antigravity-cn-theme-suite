@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.7.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.8.0
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -61,6 +61,11 @@ export function buildRuntimeScript(initialConfig = {}) {
     dockMode: ['floating', 'edge', 'topbar'].includes(initialConfig.dockMode)
       ? initialConfig.dockMode
       : 'floating',
+    bossKeyEnabled: initialConfig.bossKeyEnabled !== false,
+    closeToHide: initialConfig.closeToHide !== false,
+    bossKey: typeof initialConfig.bossKey === 'string' && initialConfig.bossKey.trim()
+      ? initialConfig.bossKey.trim()
+      : 'Alt+Shift+H',
     autoUpdate: initialConfig.autoUpdate !== false,
   };
 
@@ -425,6 +430,9 @@ export function buildRuntimeScript(initialConfig = {}) {
           dockMode: ['floating', 'edge', 'topbar'].includes(parsed.dockMode)
             ? parsed.dockMode
             : PAYLOAD.defaults.dockMode,
+          bossKeyEnabled: typeof parsed.bossKeyEnabled === 'boolean' ? parsed.bossKeyEnabled : PAYLOAD.defaults.bossKeyEnabled,
+          closeToHide: typeof parsed.closeToHide === 'boolean' ? parsed.closeToHide : PAYLOAD.defaults.closeToHide,
+          bossKey: typeof parsed.bossKey === 'string' && parsed.bossKey.trim() ? parsed.bossKey.trim() : PAYLOAD.defaults.bossKey,
           autoUpdate: typeof parsed.autoUpdate === 'boolean' ? parsed.autoUpdate : PAYLOAD.defaults.autoUpdate,
         };
       }
@@ -3855,13 +3863,20 @@ export function buildRuntimeScript(initialConfig = {}) {
     const chevronSvg = '<svg class="acc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
 
     const bridgeStatus = hasNativeBridge() ? '本地桥接已就绪（右键目录 / HTML 渲染 / 划词译）' : '仅样式模式（请用守护进程开启桥接）';
+    const bossKeyDisp = String(state.bossKey || 'Alt+Shift+H').replace(/\\bShift\\b/gi, '⇧');
+    const bossOn = Boolean(state.bossKeyEnabled || state.closeToHide);
+    const bossKeySub = !hasNativeBridge()
+      ? '需后台守护进程运行后启用'
+      : (bossOn
+          ? '点 × 或按热键隐藏不销毁，保对话与草稿（Shift+× 原生关）'
+          : '已暂停 · 点 × 将按原版关闭窗口并在重开时重载');
     const updateSub = updateState.busy
       ? '正在连接 GitHub Releases 验签检查...'
       : (updateState.error
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.7.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.8.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -3886,6 +3901,19 @@ export function buildRuntimeScript(initialConfig = {}) {
                 '<div class="row-sub">' + bridgeStatus + '</div>' +
               '</div>' +
               '<button type="button" class="switch' + (state.htmlPreview ? ' on' : '') + '" data-action="toggle-html" aria-label="切换 HTML 内置渲染"></button>' +
+            '</div>' +
+            '<div class="group-divider"></div>' +
+            '<div class="row">' +
+              '<div>' +
+                '<div class="row-label">点 × 瞬隐免重载 <span class="kbd">' + bossKeyDisp + '</span></div>' +
+                '<div class="row-sub">' + bossKeySub + '</div>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+                (bossOn && hasNativeBridge()
+                  ? '<button type="button" class="mini-act-btn" data-action="boss-hide-now" title="立即将窗口真隐藏到后台（不销毁、点托盘/任务栏或按 ' + bossKeyDisp + ' 0ms 秒开）">瞬隐</button>'
+                  : '') +
+                '<button type="button" class="switch' + (bossOn ? ' on' : '') + '" data-action="toggle-boss-key" aria-label="切换点 × 瞬隐免重载与全局热键"></button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           '<div class="group-card">' +
@@ -3912,7 +3940,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v3.7.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v3.8.0</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -3925,7 +3953,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           '<div class="acc-card' + (panelAccordions.dev ? ' open' : '') + '" data-acc="dev">' +
             '<button type="button" class="acc-head" data-acc-toggle="dev" aria-expanded="' + (panelAccordions.dev ? 'true' : 'false') + '">' +
               '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('command', 13) + '</span><span>快捷键与开发者工具</span></span>' +
-              '<span class="acc-head-r"><span class="acc-summary">6 组热键</span>' + chevronSvg + '</span>' +
+              '<span class="acc-head-r"><span class="acc-summary">7 组热键</span>' + chevronSvg + '</span>' +
             '</button>' +
             '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
               '<div class="kbd-grid">' +
@@ -3935,6 +3963,7 @@ export function buildRuntimeScript(initialConfig = {}) {
                 '<div class="kbd-item"><span>全息遥测</span><span class="kbd">Alt+⇧+Q</span></div>' +
                 '<div class="kbd-item"><span>推理滑条</span><span class="kbd">Alt+⇧+E</span></div>' +
                 '<div class="kbd-item"><span>中英切换</span><span class="kbd">Alt+⇧+L</span></div>' +
+                '<div class="kbd-item"><span>瞬隐秒开</span><span class="kbd">' + bossKeyDisp + '</span></div>' +
               '</div>' +
               '<button type="button" class="util-btn" data-action="inspect-vars">复制页面 CSS 变量</button>' +
               '<div class="row-sub" style="line-height:1.45;">提示：划选英文段落可一键双语对照翻译；右上角系统按钮可在「系统设置 → 外观设置」同步深/浅色融合。</div>' +
@@ -3966,7 +3995,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.7.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.8.0</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -4013,7 +4042,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.7.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.8.0')));
       }
     });
   }
@@ -4040,7 +4069,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.7.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.8.0</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -4186,6 +4215,34 @@ export function buildRuntimeScript(initialConfig = {}) {
         state.theme = darkMql.matches ? state.darkPair : state.lightPair;
       }
       syncAndRender(state.autoFollowSystem ? '已开启自动昼夜配对' : '已关闭自动昼夜配对');
+    } else if (action === 'toggle-boss-key') {
+      const nextOn = !(state.bossKeyEnabled || state.closeToHide);
+      state.bossKeyEnabled = nextOn;
+      state.closeToHide = nextOn;
+      saveState(state);
+      renderDock();
+      if (hasNativeBridge()) {
+        callNativeBridge('set-boss-key', {
+          enabled: nextOn,
+          closeToHide: nextOn,
+          hotkey: state.bossKey,
+        }).then((res) => {
+          if (res && !res.ok) {
+            showToast('瞬隐服务切换失败：' + (res.error || '未知错误'));
+          }
+        });
+      }
+      showToast(nextOn ? ('已开启点 × 瞬隐免重载 · ' + state.bossKey) : '已关闭点 × 瞬隐免重载与全局热键');
+    } else if (action === 'boss-hide-now') {
+      panelOpen = false;
+      vialCardOpen = false;
+      effortCardOpen = false;
+      renderDock();
+      if (hasNativeBridge()) {
+        callNativeBridge('boss-hide', {}).then((res) => {
+          if (res && !res.ok) showToast('瞬隐失败：' + (res.error || '请确认守护进程已启动'));
+        });
+      }
     } else if (action === 'toggle-auto-update') {
       state.autoUpdate = !state.autoUpdate;
       saveState(state);
@@ -4367,7 +4424,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.7.0',
+    version: '3.8.0',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -4498,7 +4555,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.7.0',
+    version: '3.8.0',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

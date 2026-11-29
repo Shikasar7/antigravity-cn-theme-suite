@@ -18,8 +18,15 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { THEMES, THEME_ORDER } from './themes.mjs';
 import { buildRuntimeScript } from './runtime-bundle.mjs';
-import { listPageTargets, injectIntoTarget, evalOnTarget, attachPersistentTarget } from './cdp-client.mjs';
+import {
+  listPageTargets,
+  injectIntoTarget,
+  evalOnTarget,
+  attachPersistentTarget,
+  watchBrowserTargets,
+} from './cdp-client.mjs';
 import { handleNativeBridgeAction } from './native-bridge.mjs';
+import { createBossKeyController, DEFAULT_BOSS_KEY } from './boss-key.mjs';
 import {
   checkForUpdates,
   applyHotUpdate,
@@ -97,6 +104,9 @@ function loadConfig() {
     defaultScale: '100',
     dockCorner: 'bottom-right',
     pollIntervalMs: 2500,
+    bossKeyEnabled: true,
+    closeToHide: true,
+    bossKey: DEFAULT_BOSS_KEY,
     autoUpdate: true,
     updateRepo: DEFAULT_UPDATE_REPO,
     updateCheckIntervalHours: 12,
@@ -182,6 +192,7 @@ Antigravity 美化汉化套件 CLI
   Alt + Shift + L    热切换中文 / 英文 UI
   Alt + Shift + E    打开/收起推理强度拖动滑块
   Alt + Shift + Q    打开/收起全息上下文与 5h 配额池
+  Alt + Shift + H    全局瞬隐到后台 / 0ms 秒开唤起（保持窗口不销毁、免重新加载）
 `);
 }
 
@@ -229,11 +240,16 @@ async function cmdWatch(cfg, replaceExisting = false) {
 
   // 持久会话表：维持 Runtime.addBinding('__agyNativeBridge') 在线以支持文件右键打开目录与 HTML 内置渲染
   const sessions = new Map();
+  const attachingIds = new Set();
+  const retryTimers = new Map();
+  let browserWatcher = null;
+  let browserWatcherConnecting = false;
   let lastOfflineLogged = false;
+  let ignoreConfigWatchUntil = 0;
   let currentScript = buildRuntimeScript(cfg);
 
   logInfo(`[监听中] Antigravity 美化汉化与本地桥接守护进程已启动 (PID: ${process.pid}, CDP: ${cfg.cdpHost}:${cfg.cdpPort})`);
-  logInfo(`[提示] 支持六套主题秒切 (Alt+1~6)、中文热切换 (Alt+Shift+L)、自动热更新 (${cfg.updateRepo || DEFAULT_UPDATE_REPO})。`);
+  logInfo(`[提示] 支持六套主题秒切 (Alt+1~6)、中文热切换 (Alt+Shift+L)、瞬隐秒开 (${cfg.bossKey || DEFAULT_BOSS_KEY})、自动热更新 (${cfg.updateRepo || DEFAULT_UPDATE_REPO})。`);
 
   // 启动时静默巡检快捷方式：若 Antigravity 官方更新覆盖了快捷方式参数则自动补回调试端口
   healAntigravityShortcuts({ cdpPort: cfg.cdpPort }).then((r) => {
@@ -242,18 +258,68 @@ async function cmdWatch(cfg, replaceExisting = false) {
     }
   }).catch(() => {});
 
+  const clearRetryTimer = (id) => {
+    const t = retryTimers.get(id);
+    if (t) {
+      clearTimeout(t);
+      retryTimers.delete(id);
+    }
+  };
+
   const closeAllSessions = () => {
+    for (const id of Array.from(retryTimers.keys())) clearRetryTimer(id);
+    attachingIds.clear();
     for (const [id, sess] of sessions.entries()) {
       try { sess.close(); } catch (_) {}
       sessions.delete(id);
     }
   };
 
+  const closeBrowserWatcher = () => {
+    if (browserWatcher) {
+      const w = browserWatcher;
+      browserWatcher = null;
+      try { w.close(); } catch (_) {}
+    }
+  };
+
+  const wakeAntigravityWindow = () => {
+    const latestCfg = loadConfig();
+    const candidates = [
+      latestCfg.antigravityExePath,
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'antigravity', 'Antigravity.exe') : '',
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Antigravity', 'Antigravity.exe') : '',
+    ].filter(Boolean);
+    const exe = candidates.find((p) => {
+      try { return fs.existsSync(p); } catch (_) { return false; }
+    });
+    if (!exe) return;
+    try {
+      const child = spawn(
+        exe,
+        [`--remote-debugging-port=${cfg.cdpPort}`, '--remote-allow-origins=*'],
+        { detached: true, stdio: 'ignore', windowsHide: false },
+      );
+      child.unref();
+    } catch (_) {}
+  };
+
+  const bossKeyCtrl = createBossKeyController({
+    enabled: cfg.bossKeyEnabled !== false,
+    closeToHide: cfg.closeToHide !== false,
+    hotkey: cfg.bossKey || DEFAULT_BOSS_KEY,
+    onLog: logInfo,
+    onNoWindow: wakeAntigravityWindow,
+  });
+  bossKeyCtrl.start();
+
   let reloadingForUpdate = false;
   const triggerHotReloadProcess = (updateRes) => {
     if (reloadingForUpdate) return;
     reloadingForUpdate = true;
     logInfo(`[热更新重载] 已更新至 v${updateRes?.toVersion || '?'}，正在无缝拉起新版守护进程并热注入窗口...`);
+    bossKeyCtrl.stop();
+    closeBrowserWatcher();
     closeAllSessions();
     spawnReplacementWatch(cfg.cdpPort);
     setTimeout(() => {
@@ -264,9 +330,92 @@ async function cmdWatch(cfg, replaceExisting = false) {
 
   const bridgeContext = {
     getConfig: () => loadConfig(),
-    saveConfigPatch: (patch) => saveConfigPatch(patch),
+    saveConfigPatch: (patch) => {
+      ignoreConfigWatchUntil = Date.now() + 900;
+      const updated = saveConfigPatch(patch);
+      currentScript = buildRuntimeScript(updated);
+      return updated;
+    },
+    updateBossKey: (opts) => bossKeyCtrl.update(opts),
+    hideBossWindow: () => bossKeyCtrl.hide(),
+    getBossKeyStatus: () => bossKeyCtrl.getStatus(),
     onHotUpdated: triggerHotReloadProcess,
     log: logInfo,
+  };
+
+  const attachTarget = async (t, sourceTag = '轮询', attempt = 0) => {
+    if (!t || !t.id || sessions.has(t.id) || attachingIds.has(t.id)) return;
+    attachingIds.add(t.id);
+    clearRetryTimer(t.id);
+    try {
+      const { session, result } = await attachPersistentTarget(
+        t,
+        currentScript,
+        (payload) => {
+          if (payload?.action !== 'read-telemetry') {
+            logInfo(`[本地桥接] action=${payload?.action} path=${payload?.path || ''}`);
+          }
+          return handleNativeBridgeAction(payload, bridgeContext);
+        },
+        () => {
+          sessions.delete(t.id);
+          clearRetryTimer(t.id);
+        },
+      );
+      sessions.set(t.id, session);
+      const safeLabel = String(t.title || t.url || t.id).replace(/#t=[^&\s]+/gi, '#t=REDACTED');
+      logInfo(`[已挂载][${sourceTag}] ${safeLabel} -> 主题: ${result?.theme} | 中文 UI: ${result?.langZh ? '开' : '关'} | 本地桥接: ${result?.bridgeReady ? '就绪' : '未就绪'}`);
+    } catch (err) {
+      if (attempt < 2) {
+        const delayMs = attempt === 0 ? 120 : 350;
+        const timer = setTimeout(() => {
+          retryTimers.delete(t.id);
+          attachTarget(t, sourceTag, attempt + 1);
+        }, delayMs);
+        timer.unref?.();
+        retryTimers.set(t.id, timer);
+      } else {
+        logInfo(`[注入重试中] ${t.title || t.id}: ${err.message}`);
+      }
+    } finally {
+      attachingIds.delete(t.id);
+    }
+  };
+
+  const ensureBrowserWatcher = async () => {
+    if (browserWatcher || browserWatcherConnecting) return;
+    browserWatcherConnecting = true;
+    try {
+      const watcher = await watchBrowserTargets({
+        host: cfg.cdpHost,
+        port: cfg.cdpPort,
+        onTargetReady: (target) => {
+          attachTarget(target, '事件秒挂');
+        },
+        onTargetDestroyed: (targetId) => {
+          clearRetryTimer(targetId);
+          attachingIds.delete(targetId);
+          const sess = sessions.get(targetId);
+          if (sess) {
+            try { sess.close(); } catch (_) {}
+            sessions.delete(targetId);
+          }
+        },
+        onDisconnect: () => {
+          if (browserWatcher === watcher) {
+            browserWatcher = null;
+          }
+        },
+      });
+      if (watcher) {
+        browserWatcher = watcher;
+        logInfo('[事件监听] 已启用 CDP 浏览器级 Target.setDiscoverTargets 毫秒级秒挂载。');
+      }
+    } catch (_) {
+      // 降级为轮询，下一周期再尝试建立浏览器级事件连接
+    } finally {
+      browserWatcherConnecting = false;
+    }
   };
 
   const tick = async () => {
@@ -282,37 +431,25 @@ async function cmdWatch(cfg, replaceExisting = false) {
         logInfo(`[等待中] 等待 Antigravity 在端口 ${cfg.cdpPort} 上线...`);
         lastOfflineLogged = true;
       }
+      closeBrowserWatcher();
       closeAllSessions();
       return;
     }
 
+    ensureBrowserWatcher();
+
     const activeIds = new Set(targets.map((t) => t.id));
     for (const [knownId, sess] of Array.from(sessions.entries())) {
       if (!activeIds.has(knownId)) {
+        clearRetryTimer(knownId);
         try { sess.close(); } catch (_) {}
         sessions.delete(knownId);
       }
     }
 
     for (const t of targets) {
-      if (sessions.has(t.id)) continue;
-      try {
-        const { session, result } = await attachPersistentTarget(
-          t,
-          currentScript,
-          (payload) => {
-            logInfo(`[本地桥接] action=${payload?.action} path=${payload?.path || ''}`);
-            return handleNativeBridgeAction(payload, bridgeContext);
-          },
-          () => {
-            sessions.delete(t.id);
-          },
-        );
-        sessions.set(t.id, session);
-        logInfo(`[已挂载] ${t.title || t.url} -> 主题: ${result?.theme} | 中文 UI: ${result?.langZh ? '开' : '关'} | 本地桥接: ${result?.bridgeReady ? '就绪' : '未就绪'}`);
-      } catch (err) {
-        logInfo(`[注入重试中] ${t.title || t.id}: ${err.message}`);
-      }
+      if (sessions.has(t.id) || attachingIds.has(t.id)) continue;
+      await attachTarget(t, '巡检补挂');
     }
   };
 
@@ -347,12 +484,24 @@ async function cmdWatch(cfg, replaceExisting = false) {
   const firstUpdateTimer = setTimeout(runAutoUpdateCheck, 45_000);
   const updateInterval = setInterval(runAutoUpdateCheck, updateHours * 3600 * 1000);
 
+  let configReloadTimer = null;
   try {
     fs.watch(CONFIG_PATH, { persistent: false }, () => {
-      const nextCfg = loadConfig();
-      currentScript = buildRuntimeScript(nextCfg);
-      closeAllSessions();
-      logInfo('[热重载] 检测到 config.json 更新，将在下一周期重新挂载到窗口。');
+      if (Date.now() < ignoreConfigWatchUntil) return;
+      if (configReloadTimer) clearTimeout(configReloadTimer);
+      configReloadTimer = setTimeout(() => {
+        configReloadTimer = null;
+        const nextCfg = loadConfig();
+        currentScript = buildRuntimeScript(nextCfg);
+        bossKeyCtrl.update({
+          enabled: nextCfg.bossKeyEnabled !== false,
+          closeToHide: nextCfg.closeToHide !== false,
+          hotkey: nextCfg.bossKey || DEFAULT_BOSS_KEY,
+        });
+        closeAllSessions();
+        logInfo('[热重载] 检测到 config.json 更新，正在立即重新挂载到窗口...');
+        tick();
+      }, 150);
     });
   } catch (_) {}
 
@@ -362,6 +511,9 @@ async function cmdWatch(cfg, replaceExisting = false) {
     clearTimeout(firstUpdateTimer);
     clearInterval(updateInterval);
     clearInterval(interval);
+    if (configReloadTimer) clearTimeout(configReloadTimer);
+    bossKeyCtrl.stop();
+    closeBrowserWatcher();
     closeAllSessions();
     lock.cleanup?.();
     logInfo('[退出] 已停止守护监听。');

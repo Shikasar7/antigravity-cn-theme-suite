@@ -429,5 +429,36 @@ export async function handleNativeBridgeAction(payload, context = {}) {
     };
   }
 
+  if (action === 'set-boss-key') {
+    const patch = {};
+    if (typeof payload.enabled === 'boolean') patch.bossKeyEnabled = payload.enabled;
+    if (typeof payload.closeToHide === 'boolean') patch.closeToHide = payload.closeToHide;
+    if (typeof payload.hotkey === 'string' && payload.hotkey.trim()) patch.bossKey = payload.hotkey.trim();
+    const res = typeof context.updateBossKey === 'function'
+      ? context.updateBossKey({
+          enabled: patch.bossKeyEnabled,
+          closeToHide: patch.closeToHide,
+          hotkey: patch.bossKey,
+        })
+      : { ok: true, enabled: patch.bossKeyEnabled, closeToHide: patch.closeToHide, hotkey: patch.bossKey };
+    if (res && res.ok && typeof context.saveConfigPatch === 'function' && Object.keys(patch).length > 0) {
+      if (res.hotkey) patch.bossKey = res.hotkey;
+      context.saveConfigPatch(patch);
+    }
+    return Object.assign({ ok: true }, res || {});
+  }
+
+  if (action === 'boss-hide') {
+    if (typeof context.hideBossWindow === 'function') {
+      return context.hideBossWindow();
+    }
+    return { ok: false, error: '当前环境未启用瞬隐热键服务' };
+  }
+
+  if (action === 'get-boss-key-status') {
+    const st = typeof context.getBossKeyStatus === 'function' ? context.getBossKeyStatus() : { supported: false, active: false };
+    return Object.assign({ ok: true }, st);
+  }
+
   return { ok: false, error: `不支持的操作: ${action}` };
 }

@@ -18,7 +18,13 @@ import {
   listPageTargets,
   injectIntoTarget,
   evalOnTarget,
+  isInjectablePageTarget,
+  watchBrowserTargets,
 } from '../src/cdp-client.mjs';
+import {
+  parseHotkeySpec,
+  DEFAULT_BOSS_KEY,
+} from '../src/boss-key.mjs';
 import {
   normalizeLocalPath,
   bundleLocalHtmlForPreview,
@@ -118,6 +124,8 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /grid-template-rows:\s*0fr/);
   assert.match(runtimeSrc, /UI_ICONS/);
   assert.match(runtimeSrc, /class="chip-ico"/);
+  assert.match(runtimeSrc, /toggle-boss-key/);
+  assert.match(runtimeSrc, /boss-hide-now/);
   assert.doesNotMatch(runtimeSrc, /🎨|🧲|🧪|🛠|📂|🧹/);
   assert.match(stormCss, /agy-ctx-compacted-badge/);
   assert.match(stormCss, /agy-ctx-compact-btn/);
@@ -561,6 +569,111 @@ test('CDP 客户端端到端测试：发现目标、注入脚本与执行远程�
 
     const evalRes = await evalOnTarget(targets[0], 'window.__AGY_THEME_SUITE__.getState()');
     assert.equal(evalRes.ok, true);
+  } finally {
+    for (const s of sockets) s.destroy();
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('全局瞬隐热键解析与 CDP 浏览器级 Target.setDiscoverTargets 毫秒级事件推送', async () => {
+  const def = parseHotkeySpec(DEFAULT_BOSS_KEY);
+  assert.equal(def.ok, true);
+  assert.equal(def.normalized, 'Alt+Shift+H');
+  assert.equal(def.display, 'Alt+⇧+H');
+  assert.equal(def.vk, 'H'.charCodeAt(0));
+  assert.equal(def.mods, 0x0001 | 0x0004 | 0x4000);
+
+  const fKey = parseHotkeySpec('Ctrl+Alt+F9');
+  assert.equal(fKey.ok, true);
+  assert.equal(fKey.vk, 0x70 + 8);
+  assert.equal(parseHotkeySpec('H').ok, false);
+  assert.equal(parseHotkeySpec('Alt+UnknownKey').ok, false);
+
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'https://127.0.0.1:52114/c/123' }), true);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'about:blank' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'data:text/html,hi' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'https://github.com/test' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'iframe', url: 'https://127.0.0.1:52114/' }), false);
+
+  let port = 0;
+  const sockets = new Set();
+  const readyTargets = [];
+  const destroyedIds = [];
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/json/version') {
+      res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end(JSON.stringify({
+        Browser: 'Chrome/Mock',
+        webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/mock-1`,
+      }));
+      return;
+    }
+    res.writeHead(404, { Connection: 'close' });
+    res.end();
+  });
+
+  server.on('upgrade', (req, socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    const key = req.headers['sec-websocket-key'];
+    const accept = crypto
+      .createHash('sha1')
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest('base64');
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+
+    let carry = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      carry = Buffer.concat([carry, chunk]);
+      const parsed = decodeWsClientFrames(carry);
+      carry = parsed.remaining;
+      for (const raw of parsed.messages) {
+        const msg = JSON.parse(raw);
+        socket.write(encodeWsTextFrame(JSON.stringify({ id: msg.id, result: {} })));
+        if (msg.method === 'Target.setDiscoverTargets') {
+          // 模拟新建窗口：先发 about:blank（应忽略），再通过 targetInfoChanged 跳转到本地 Hub（应触发）
+          socket.write(encodeWsTextFrame(JSON.stringify({
+            method: 'Target.targetCreated',
+            params: { targetInfo: { targetId: 'win-new-1', type: 'page', title: '', url: 'about:blank' } },
+          })));
+          socket.write(encodeWsTextFrame(JSON.stringify({
+            method: 'Target.targetInfoChanged',
+            params: { targetInfo: { targetId: 'win-new-1', type: 'page', title: 'Antigravity', url: 'https://127.0.0.1:52114/#t=abc' } },
+          })));
+          socket.write(encodeWsTextFrame(JSON.stringify({
+            method: 'Target.targetDestroyed',
+            params: { targetId: 'win-new-1' },
+          })));
+        }
+      }
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = server.address().port;
+
+  try {
+    const watcher = await watchBrowserTargets({
+      host: '127.0.0.1',
+      port,
+      onTargetReady: (t) => readyTargets.push(t),
+      onTargetDestroyed: (id) => destroyedIds.push(id),
+    });
+    assert.ok(watcher, '应成功建立浏览器级事件监听');
+    await new Promise((r) => setTimeout(r, 80));
+    watcher.close();
+
+    assert.equal(readyTargets.length, 1);
+    assert.equal(readyTargets[0].id, 'win-new-1');
+    assert.equal(readyTargets[0].webSocketDebuggerUrl, `ws://127.0.0.1:${port}/devtools/page/win-new-1`);
+    assert.deepEqual(destroyedIds, ['win-new-1']);
   } finally {
     for (const s of sockets) s.destroy();
     server.closeAllConnections?.();
