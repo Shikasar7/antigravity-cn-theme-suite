@@ -66,7 +66,7 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   }
 
   const stormCss = buildThemeCss('storm-glass', { optical: 'off' });
-  assert.match(stormCss, /backdrop-filter:\s*blur\(28px\)\s*saturate\(165%\)/);
+  assert.match(stormCss, /backdrop-filter:\s*blur\(18px\)\s*saturate\(155%\)/);
   assert.match(stormCss, /agyGlassSheen/);
   assert.match(stormCss, /\.surface-composer-card:focus-within/);
   assert.match(stormCss, /\[data-testid="title-menu-bar"\]/);
@@ -132,7 +132,18 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   assert.match(runtimeSrc, /contentOffset/);
   assert.match(runtimeSrc, /data-custom-font/);
   assert.match(stormCss, /--agy-col-pad-r/);
+  assert.match(stormCss, /--agy-wrap-base-pad/);
   assert.match(stormCss, /--agy-para-gap/);
+  assert.match(stormCss, /@container input-footer \(max-width:\s*680px\)/);
+  assert.match(stormCss, /@container input-footer \(max-width:\s*450px\)/);
+  assert.match(stormCss, /@container agy-ctx-strip \(max-width:\s*470px\)/);
+  assert.match(runtimeSrc, /agy-ef-prefix/);
+  assert.match(runtimeSrc, /agy-tel-sep2/);
+  assert.match(runtimeSrc, /agy-ctx-tokens/);
+  assert.doesNotMatch(runtimeSrc, /document\.body\.innerText/);
+  assert.match(runtimeSrc, /IDLE_SLEEP_MS/);
+  assert.match(runtimeSrc, /wakeOpticalBriefly/);
+  assert.doesNotMatch(getOpticalShadowCss(), /filter:\s*blur\(72px\)/);
   assert.doesNotMatch(runtimeSrc, /🎨|🧲|🧪|🛠|📂|🧹/);
   assert.match(stormCss, /agy-ctx-compacted-badge/);
   assert.match(stormCss, /agy-ctx-compact-btn/);

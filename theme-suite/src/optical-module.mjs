@@ -31,8 +31,9 @@ export function buildOpticalPageCss(theme, opticalLevel = 'immersive') {
   return `
 /* === Optical Prism Motion & Refraction Layer (${opticalLevel}) === */
 @keyframes agyPrismBreath {
-  0%, 100% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA}; }
-  50% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.primary}, 0 6px calc(${glowSpread} + 6px) ${t.auroraB}; }
+  0% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 2px 10px ${t.auroraA}; }
+  55% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.primary}, 0 6px calc(${glowSpread} + 4px) ${t.auroraB}; }
+  100% { box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA}; }
 }
 
 @keyframes agySpringPop {
@@ -69,12 +70,11 @@ ${sel} .agy-user-bubble {
   box-shadow: inset 0 1px 0 ${t.glassHighlight}, ${t.shadowSm} !important;
 }
 
-/* 圆角输入框棱镜呼吸聚焦光效（外层圆角与内层去直角边框已由主主题表保障） */
+/* 圆角输入框棱镜折射聚焦光效（单次 520ms 聚焦流光，避免无限 box-shadow 重绘导致 GPU/CPU 高占用） */
 ${sel} .surface-composer-card:focus-within {
   border-color: ${t.prismRim} !important;
-  ${isImmersive
-    ? 'animation: agyPrismBreath 4.2s ease-in-out infinite;'
-    : `box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA} !important;`}
+  box-shadow: inset 0 1px 0 ${t.glassHighlight}, 0 0 0 1px ${t.prismRim}, 0 4px ${glowSpread} ${t.auroraA} !important;
+  ${isImmersive ? 'animation: agyPrismBreath 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;' : ''}
 }
 
 /* 代码块镜面质感与折叠态过渡 */
@@ -159,33 +159,31 @@ export function getOpticalShadowCss() {
     .aurora-blob {
       position: absolute;
       border-radius: 999px;
-      filter: blur(72px);
-      will-change: transform;
       pointer-events: none;
     }
     .aurora-top-left {
-      width: 44vw;
-      height: 22vh;
-      top: -12vh;
-      left: 6vw;
-      background: radial-gradient(circle, var(--d-aurora-a) 0%, transparent 72%);
-      animation: agyAuroraDriftA 18s ease-in-out infinite alternate;
+      width: 56vw;
+      height: 36vh;
+      top: -18vh;
+      left: 2vw;
+      background: radial-gradient(ellipse at center, var(--d-aurora-a) 0%, color-mix(in srgb, var(--d-aurora-a) 35%, transparent) 42%, transparent 72%);
+      animation: agyAuroraDriftA 22s ease-in-out infinite alternate;
     }
     .aurora-top-right {
-      width: 38vw;
-      height: 20vh;
-      top: -10vh;
-      right: 4vw;
-      background: radial-gradient(circle, var(--d-aurora-b) 0%, transparent 72%);
-      animation: agyAuroraDriftB 22s ease-in-out infinite alternate;
+      width: 50vw;
+      height: 34vh;
+      top: -16vh;
+      right: 0;
+      background: radial-gradient(ellipse at center, var(--d-aurora-b) 0%, color-mix(in srgb, var(--d-aurora-b) 35%, transparent) 42%, transparent 72%);
+      animation: agyAuroraDriftB 26s ease-in-out infinite alternate;
     }
     .aurora-horizon {
-      width: 56vw;
-      height: 18vh;
-      bottom: -11vh;
-      left: 22vw;
-      background: radial-gradient(circle, var(--d-aurora-c) 0%, transparent 72%);
-      animation: agyAuroraDriftA 26s ease-in-out infinite alternate-reverse;
+      width: 68vw;
+      height: 30vh;
+      bottom: -16vh;
+      left: 16vw;
+      background: radial-gradient(ellipse at center, var(--d-aurora-c) 0%, color-mix(in srgb, var(--d-aurora-c) 35%, transparent) 42%, transparent 72%);
+      animation: agyAuroraDriftA 30s ease-in-out infinite alternate-reverse;
     }
     .cursor-glow {
       position: fixed;
@@ -933,8 +931,9 @@ export function getOpticalShadowCss() {
       line-height: 1.4;
       pointer-events: none;
       opacity: 0;
+      visibility: hidden;
       transform: translateX(6px);
-      transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), visibility 140ms ease;
       z-index: 2147483643;
       white-space: nowrap;
       overflow: hidden;
@@ -942,6 +941,7 @@ export function getOpticalShadowCss() {
     }
     .prompt-tip.show {
       opacity: 1;
+      visibility: visible;
       transform: translateX(0);
     }
     .prompt-tip-idx {
@@ -972,12 +972,14 @@ export function getOpticalShadowCss() {
       cursor: pointer;
       pointer-events: none;
       opacity: 0;
+      visibility: hidden;
       transform: translateY(8px);
-      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease;
+      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, visibility 180ms ease;
       z-index: 2147483639;
     }
     .scroll-bottom-btn.show {
       opacity: 0.94;
+      visibility: visible;
       pointer-events: auto;
       transform: translateY(0);
     }

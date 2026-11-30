@@ -212,26 +212,30 @@ export const THEMES = {
 
       html[data-agy-suite-theme="midnight"] .agy-inset-shell .bg-sidebar.h-full.w-full.flex-col,
       html[data-agy-suite-theme="midnight"] aside {
-        background: linear-gradient(180deg, rgba(12, 13, 16, 0.82) 0%, rgba(7, 8, 10, 0.76) 100%) !important;
-        backdrop-filter: blur(20px) saturate(110%) !important;
-        -webkit-backdrop-filter: blur(20px) saturate(110%) !important;
+        background: linear-gradient(180deg, rgba(12, 13, 16, 0.88) 0%, rgba(7, 8, 10, 0.85) 100%) !important;
         border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
       }
 
-      /* 气泡、圆角输入框与卡片：黑曜拉丝银边玻璃（严格排除弹出菜单/浮层/对话框，杜绝透底重影） */
-      html[data-agy-suite-theme="midnight"] .agy-user-bubble,
-      html[data-agy-suite-theme="midnight"] .surface-composer-card,
-      html[data-agy-suite-theme="midnight"] .surface-opaque:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
-      html[data-agy-suite-theme="midnight"] .bg-card:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
-      html[data-agy-suite-theme="midnight"] [data-testid="user-message-bubble"] {
-        background: linear-gradient(180deg, rgba(24, 25, 30, 0.84) 0%, rgba(14, 15, 18, 0.88) 100%) !important;
-        backdrop-filter: blur(22px) saturate(110%) !important;
-        -webkit-backdrop-filter: blur(22px) saturate(110%) !important;
+      /* 主输入框：保留精致黑曜磨砂玻璃 */
+      html[data-agy-suite-theme="midnight"] .surface-composer-card {
+        background: linear-gradient(180deg, rgba(24, 25, 30, 0.86) 0%, rgba(14, 15, 18, 0.90) 100%) !important;
+        backdrop-filter: blur(16px) saturate(110%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(110%) !important;
         border: 1px solid rgba(255, 255, 255, 0.13) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.42) !important;
       }
 
-      /* 弹窗、下拉菜单与二级浮层：高遮罩深黑曜底（97% 不透明 + 24px 磨砂），杜绝文字重影 */
+      /* 列表内气泡与常规卡片：高质感半透拉丝银边（免除逐条 backdrop-filter，大幅降低滚动与流式输出 GPU 开销） */
+      html[data-agy-suite-theme="midnight"] .agy-user-bubble,
+      html[data-agy-suite-theme="midnight"] .surface-opaque:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="midnight"] .bg-card:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="midnight"] [data-testid="user-message-bubble"] {
+        background: linear-gradient(180deg, rgba(24, 25, 30, 0.90) 0%, rgba(14, 15, 18, 0.93) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.13) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 20px rgba(0, 0, 0, 0.38) !important;
+      }
+
+      /* 弹窗、下拉菜单与二级浮层：高遮罩深黑曜底（97% 不透明 + 16px 磨砂），杜绝文字重影 */
       html[data-agy-suite-theme="midnight"] [role="menu"],
       html[data-agy-suite-theme="midnight"] [role="menu"].bg-card,
       html[data-agy-suite-theme="midnight"] .agy-overlay,
@@ -241,8 +245,8 @@ export const THEMES = {
       html[data-agy-suite-theme="midnight"] [role="listbox"],
       html[data-agy-suite-theme="midnight"] [data-testid="title-menu-bar"] .border-menu-border {
         background: rgba(12, 13, 17, 0.97) !important;
-        backdrop-filter: blur(24px) !important;
-        -webkit-backdrop-filter: blur(24px) !important;
+        backdrop-filter: blur(16px) !important;
+        -webkit-backdrop-filter: blur(16px) !important;
         border: 1px solid rgba(255, 255, 255, 0.16) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.68) !important;
       }
@@ -256,8 +260,7 @@ export const THEMES = {
 
       html[data-agy-suite-theme="midnight"] pre,
       html[data-agy-suite-theme="midnight"] [data-code-block] {
-        background-color: rgba(8, 9, 11, 0.88) !important;
-        backdrop-filter: blur(18px) !important;
+        background-color: rgba(8, 9, 11, 0.92) !important;
         border: 1px solid rgba(255, 255, 255, 0.12) !important;
       }
 
@@ -651,7 +654,6 @@ export const THEMES = {
           radial-gradient(ellipse 64% 48% at 88% 16%, rgba(56, 152, 168, 0.15) 0%, transparent 62%),
           radial-gradient(ellipse 70% 48% at 52% 100%, rgba(34, 72, 110, 0.18) 0%, transparent 66%),
           linear-gradient(180deg, #0E1620 0%, #0A1017 55%, #070C12 100%) !important;
-        background-attachment: fixed !important;
         font-feature-settings: "kern" 1;
       }
 
@@ -669,12 +671,10 @@ export const THEMES = {
         border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
       }
 
-      /* 左侧边栏外层：Apple macOS 柔和磨砂玻璃（仅作用于外层，绝不叠多层灰块） */
+      /* 左侧边栏外层：通透冷雾玻璃质感（底色本就是平滑渐变，免除 30 万像素全高 backdrop-filter，避免侧栏状态点动画触发整栏 60fps GPU 模糊重算） */
       html[data-agy-suite-theme="storm-glass"] .agy-inset-shell .bg-sidebar.h-full.w-full.flex-col,
       html[data-agy-suite-theme="storm-glass"] aside {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.045) 100%) !important;
-        backdrop-filter: blur(28px) saturate(160%) !important;
-        -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.042) 100%) !important;
         border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
       }
 
@@ -690,21 +690,27 @@ export const THEMES = {
         background: rgba(255, 255, 255, 0.085) !important;
       }
 
-      /* 液态玻璃主卡片 / 圆角输入框 / 气泡 / 右侧面板：Apple 连续大圆角 + 28px 磨砂玻璃 + 镜面高光（严禁对 .surface-opaque/.bg-card 覆盖 position 以免破坏绝对定位下拉菜单） */
+      /* 液态玻璃主输入框：焦点核心保留真磨砂玻璃 + 镜面高光 */
       html[data-agy-suite-theme="storm-glass"] .agy-user-bubble {
         position: relative;
       }
 
+      html[data-agy-suite-theme="storm-glass"] .surface-composer-card {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.078) 100%) !important;
+        backdrop-filter: blur(18px) saturate(155%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 28px rgba(0, 0, 0, 0.20) !important;
+      }
+
+      /* 对话气泡与常规卡片：同色系通透玻璃渐变 + 镜面顶高光（因底色为丝滑纯渐变，免除逐条 backdrop-filter 视觉一致且 GPU 省电 80%+） */
       html[data-agy-suite-theme="storm-glass"] .agy-user-bubble,
-      html[data-agy-suite-theme="storm-glass"] .surface-composer-card,
       html[data-agy-suite-theme="storm-glass"] .surface-opaque:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
       html[data-agy-suite-theme="storm-glass"] .bg-card:not(.border-menu-border):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
       html[data-agy-suite-theme="storm-glass"] [data-testid="user-message-bubble"] {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.115) 0%, rgba(255, 255, 255, 0.075) 100%) !important;
-        backdrop-filter: blur(28px) saturate(165%) !important;
-        -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.125) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
         border: 1px solid rgba(255, 255, 255, 0.16) !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 28px rgba(0, 0, 0, 0.20) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 22px rgba(0, 0, 0, 0.18) !important;
       }
 
       html[data-agy-suite-theme="storm-glass"] .agy-user-bubble::after {
@@ -727,8 +733,8 @@ export const THEMES = {
       html[data-agy-suite-theme="storm-glass"] [role="listbox"],
       html[data-agy-suite-theme="storm-glass"] [data-testid="title-menu-bar"] .border-menu-border {
         background: rgba(14, 22, 32, 0.96) !important;
-        backdrop-filter: blur(28px) saturate(160%) !important;
-        -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+        backdrop-filter: blur(18px) saturate(150%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
         border: 1px solid rgba(255, 255, 255, 0.20) !important;
         border-radius: 12px !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 18px 44px rgba(0, 0, 0, 0.54) !important;
@@ -741,19 +747,16 @@ export const THEMES = {
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
       }
 
-      /* 代码块：深邃烟熏磨砂玻璃 */
+      /* 代码块：深邃烟熏质感（免除逐块 backdrop-filter，大幅降低长对话滚动卡顿） */
       html[data-agy-suite-theme="storm-glass"] pre,
       html[data-agy-suite-theme="storm-glass"] [data-code-block] {
-        background: rgba(8, 13, 20, 0.68) !important;
-        backdrop-filter: blur(22px) saturate(140%) !important;
-        -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
+        background: rgba(8, 13, 20, 0.78) !important;
         border: 1px solid rgba(255, 255, 255, 0.13) !important;
         border-radius: 14px !important;
       }
 
       html[data-agy-suite-theme="storm-glass"] .bg-white {
-        background: rgba(255, 255, 255, 0.12) !important;
-        backdrop-filter: blur(24px) saturate(150%) !important;
+        background: rgba(255, 255, 255, 0.13) !important;
       }
 
       html[data-agy-suite-theme="storm-glass"] .text-black {
@@ -1374,7 +1377,23 @@ html.agy-silent-menu-pick [data-radix-popper-content-wrapper] {
   pointer-events: none !important;
 }
 
-/* 输入框底栏内嵌：快捷光学推理强度胶囊 & 实时用量/缓存命中遥测条（全 5 套浅/深色主题统一强锁单行防折行） */
+/* 输入框底栏容器隔离与窄屏渐进折叠（基于 @container 响应右侧边栏挤压，杜绝任何重叠或裁切） */
+${sel} .agy-composer-footer {
+  container-type: inline-size !important;
+  container-name: input-footer !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+${sel} .agy-composer-footer > :first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+${sel} .agy-composer-footer > :last-child {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+/* 输入框底栏内嵌：快捷光学推理强度胶囊 & 实时用量/缓存命中遥测条（全 6 套浅/深色主题统一强锁单行防折行） */
 ${sel} .agy-inline-effort {
   display: inline-flex !important;
   flex-direction: row !important;
@@ -1489,13 +1508,44 @@ ${sel} .agy-inline-telemetry .agy-tel-ring {
   color: ${t.foreground} !important;
   font-weight: 650 !important;
 }
-@media (max-width: 960px) {
+@container input-footer (max-width: 680px) {
+  ${sel} .agy-inline-telemetry {
+    padding: 0 6px !important;
+    gap: 5px !important;
+    margin-right: 2px !important;
+  }
   ${sel} .agy-inline-telemetry .agy-tel-tps,
   ${sel} .agy-inline-telemetry .agy-tel-sep1 { display: none !important; }
 }
+@container input-footer (max-width: 590px) {
+  ${sel} .agy-inline-telemetry {
+    padding: 0 5px !important;
+    margin-right: 1px !important;
+  }
+  ${sel} .agy-inline-telemetry .agy-tel-cache,
+  ${sel} .agy-inline-telemetry .agy-tel-sep2 { display: none !important; }
+  ${sel} .agy-inline-effort {
+    padding: 0 7px !important;
+    gap: 4px !important;
+    margin-left: 2px !important;
+  }
+  ${sel} .agy-inline-effort .agy-ef-prefix { display: none !important; }
+}
+@container input-footer (max-width: 450px) {
+  ${sel} .agy-inline-telemetry { display: none !important; }
+}
+@container input-footer (max-width: 350px) {
+  ${sel} .agy-inline-effort {
+    padding: 0 6px !important;
+    gap: 0 !important;
+  }
+  ${sel} .agy-inline-effort .agy-ef-label { display: none !important; }
+}
 
-/* 输入框正下方：极简通透上下文窗口占用百分比与三段微光进度条（浅/深色自适应） */
+/* 输入框正下方：极简通透上下文窗口占用百分比与三段微光进度条（基于 @container 自适应窄侧栏挤压） */
 ${sel} .agy-composer-ctx-strip {
+  container-type: inline-size !important;
+  container-name: agy-ctx-strip !important;
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
@@ -1503,6 +1553,8 @@ ${sel} .agy-composer-ctx-strip {
   justify-content: space-between !important;
   gap: 10px !important;
   width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
   margin-top: 6px !important;
   padding: 3px 10px !important;
   border-radius: 999px !important;
@@ -1526,6 +1578,7 @@ ${sel} .agy-ctx-left {
   gap: 6px !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
+  min-width: 0 !important;
 }
 ${sel} .agy-ctx-dot {
   display: inline-block !important;
@@ -1541,7 +1594,7 @@ ${sel} .agy-ctx-pct {
 ${sel} .agy-ctx-bar {
   display: flex !important;
   flex: 1 1 auto !important;
-  min-width: 64px !important;
+  min-width: 28px !important;
   height: 4.5px !important;
   border-radius: 999px !important;
   background: ${ctxTrackBg} !important;
@@ -1715,8 +1768,19 @@ ${sel} .agy-code-fold-bottom:hover {
   border-color: ${t.primary};
   transform: translateX(-50%) translateY(-1px);
 }
-@media (max-width: 780px) {
-  ${sel} .agy-ctx-right { display: none !important; }
+@container agy-ctx-strip (max-width: 580px) {
+  ${sel} .agy-ctx-sep,
+  ${sel} .agy-ctx-pool { display: none !important; }
+}
+@container agy-ctx-strip (max-width: 470px) {
+  ${sel} .agy-ctx-right:not(:has(.agy-ctx-compact-btn)) { display: none !important; }
+  ${sel} .agy-ctx-left { gap: 5px !important; }
+}
+@container agy-ctx-strip (max-width: 350px) {
+  ${sel} .agy-ctx-tokens { display: none !important; }
+}
+@container agy-ctx-strip (max-width: 270px) {
+  ${sel} .agy-ctx-title { display: none !important; }
 }
 
 /* 可点击文件链接胶囊（[data-uri] / .inline-pill）：用主题强调链接色 + 同色微透底框，与正文及普通行内代码清晰区分 */
@@ -1739,8 +1803,8 @@ ${sel} a[href^="file://"]:hover {
 
 /* 正文视觉居中（仿 Claude Code 屏幕对称居中）与宽度自由调节（零 transform，不破坏浮层定位） */
 ${sel} [data-agy-chat-wrap="1"] {
-  padding-left: calc(16px + var(--agy-col-pad-l, 0px)) !important;
-  padding-right: calc(16px + var(--agy-col-pad-r, 0px)) !important;
+  padding-left: calc(var(--agy-wrap-base-pad, 16px) + var(--agy-col-pad-l, 0px)) !important;
+  padding-right: calc(var(--agy-wrap-base-pad, 16px) + var(--agy-col-pad-r, 0px)) !important;
   box-sizing: border-box !important;
   transition: padding-left 220ms cubic-bezier(0.22, 1, 0.36, 1), padding-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }

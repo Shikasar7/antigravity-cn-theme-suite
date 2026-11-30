@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.1
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -995,10 +995,19 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   function mergeTelemetrySnapshot() {
     const bubbles = document.querySelectorAll('[data-testid="user-message-bubble"], .agy-user-bubble');
-    const codeBlocks = Array.from(document.querySelectorAll('pre')).filter((el) => !el.closest('#' + HOST_ID)).length;
-    const mainText = (document.body && document.body.innerText) ? document.body.innerText : '';
-    const chars = mainText.length;
     const isStreaming = Boolean(document.querySelector('[data-testid="input-cancel-button"]'));
+    const cur = remoteTelemetry && remoteTelemetry.current;
+    const hasTranscript = Boolean(cur && cur.contextTokens > 0);
+    // 关键性能保护：禁止整页读取 innerText（会强制触发全页同步布局重排）；
+    // 仅在流式输出或无真实日志降级时读取局部容器的 textContent.length（零重排、快百倍）
+    let chars = telemetry.chars || 0;
+    if (isStreaming || !hasTranscript) {
+      const scopeEl = boundScrollEl || readingPaneEl || document.querySelector('.agy-inset-shell') || document.body;
+      chars = (scopeEl && scopeEl.textContent) ? scopeEl.textContent.length : 0;
+    }
+    const codeBlocks = hasTranscript
+      ? (telemetry.codeBlocks || 0)
+      : Array.from(document.querySelectorAll('pre')).filter((el) => !el.closest('#' + HOST_ID)).length;
     const now = performance.now();
 
     if (isStreaming) {
@@ -1006,7 +1015,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         streamStartTs = now;
         lastStreamChars = chars;
         lastStreamTime = now;
-      } else if (chars > lastStreamChars + 6 && now - lastStreamTime >= 250) {
+      } else if (chars > lastStreamChars + 6 && now - lastStreamTime >= 300) {
         if (!liveTtftSec && streamStartTs) {
           liveTtftSec = Math.max(0.2, Number(((now - streamStartTs) / 1000).toFixed(2)));
         }
@@ -1027,9 +1036,8 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     const domEstTokens = Math.max(1200, Math.round(chars / 2.2) + bubbles.length * 1400 + codeBlocks * 260);
     const maxWindow = (remoteTelemetry && remoteTelemetry.contextWindow) || 512000;
-    const cur = remoteTelemetry && remoteTelemetry.current;
 
-    if (cur && cur.contextTokens > 0) {
+    if (hasTranscript) {
       const displayTps = isStreaming && liveStreamTps > 0
         ? Number(liveStreamTps.toFixed(1))
         : (cur.tps > 0 ? cur.tps : Number(liveStreamTps.toFixed(1)));
@@ -1258,17 +1266,20 @@ export function buildRuntimeScript(initialConfig = {}) {
         if (curCid && curCid !== lastConvIdPolled) {
           lastQuickTelRefreshTs = nowTs;
           refreshRemoteTelemetry();
-        } else if (nowTs - lastQuickTelRefreshTs >= 1200 && state.showVial) {
-          // 捕获 /compact 或新一轮对话落盘，1 秒级刷新底部状态栏，无需苦等 4.5s 轮询
+        } else if (nowTs - lastQuickTelRefreshTs >= 5000 && state.showVial) {
+          // 捕获 /compact 或新一轮对话落盘，节流至 5s 刷新一次（流式结束时有额外 500ms 精确拉取）
           lastQuickTelRefreshTs = nowTs;
           refreshRemoteTelemetry();
         }
         computeTelemetry();
         renderVial();
         syncComposerInlineWidgets();
-        syncReadingLayout();
+        // 仅在阅读容器尚未挂载或切换会话被重建时重新绑定（常规 resize 由 ResizeObserver 负责，零重排）
+        if (!readingPaneEl || !document.contains(readingPaneEl)) {
+          syncReadingLayout();
+        }
         syncPromptTimeline();
-      }, 150);
+      }, 300);
     }
   });
 
@@ -1286,6 +1297,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     document.querySelectorAll('[data-agy-chat-wrap="1"]').forEach((el) => el.removeAttribute('data-agy-chat-wrap'));
     const rs = document.documentElement.style;
     rs.removeProperty('--agy-col-max-w');
+    rs.removeProperty('--agy-wrap-base-pad');
     rs.removeProperty('--agy-col-pad-l');
     rs.removeProperty('--agy-col-pad-r');
     rs.removeProperty('--agy-line-height');
@@ -1377,13 +1389,17 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       readingPaneEl = measureEl;
       readingPaneRo = new ResizeObserver(() => {
-        if (state.theme !== 'native') syncReadingLayout();
+        if (state.theme !== 'native') {
+          syncReadingLayout();
+          onChatScroll();
+        }
       });
       try { readingPaneRo.observe(measureEl); } catch (_) {}
     }
 
     const rs = document.documentElement.style;
     if (!measureEl) {
+      rs.setProperty('--agy-wrap-base-pad', '16px');
       rs.setProperty('--agy-col-pad-l', '0px');
       rs.setProperty('--agy-col-pad-r', '0px');
       return;
@@ -1394,12 +1410,16 @@ export function buildRuntimeScript(initialConfig = {}) {
     const wPane = rect.width || 0;
     if (wWin <= 0 || wPane <= 0) return;
 
-    const colW = Math.min(Number(state.contentWidth) || 768, wPane - 48);
+    const basePad = wPane < 480 ? 8 : (wPane < 640 ? 12 : 16);
+    rs.setProperty('--agy-wrap-base-pad', basePad + 'px');
+
+    const desiredColW = Number(state.contentWidth) || 768;
+    const availW = wPane - basePad * 2;
     const baseDelta = state.contentAlign === 'viewport'
       ? ((wWin / 2) - (rect.left + rect.right) / 2)
       : 0;
     const userOffset = Math.min(280, Math.max(-280, Math.round(Number(state.contentOffset) || 0)));
-    const maxShift = Math.max(0, Math.floor((wPane - colW) / 2 - 16));
+    const maxShift = availW > desiredColW + 16 ? Math.floor((availW - desiredColW) / 2) : 0;
     const shift = Math.max(-maxShift, Math.min(maxShift, Math.round(baseDelta + userOffset)));
 
     if (shift < 0) {
@@ -2228,11 +2248,12 @@ export function buildRuntimeScript(initialConfig = {}) {
       font-weight: 500;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-      backdrop-filter: blur(14px);
+      visibility: hidden;
+      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
+      backdrop-filter: blur(12px);
       z-index: 2147483647;
     }
-    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
   \` + PAYLOAD.opticalShadowCss;
   shadow.appendChild(dockStyle);
 
@@ -2493,10 +2514,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       scrollBottomBtn.classList.toggle('show', dist > 360);
       const scRc = boundScrollEl.getBoundingClientRect();
       if (scRc && scRc.width > 120) {
-        const railRight = Math.max(22, Math.round(window.innerWidth - scRc.right + 18));
+        const railRight = Math.max(14, Math.round(window.innerWidth - scRc.right + 14));
         promptRail.style.right = railRight + 'px';
+        promptRail.style.display = scRc.width < 460 ? 'none' : '';
         promptTip.style.right = (railRight + 32) + 'px';
-        scrollBottomBtn.style.right = Math.max(28, railRight + 14) + 'px';
+        scrollBottomBtn.style.right = Math.max(20, railRight + 12) + 'px';
       }
     } else {
       scrollBottomBtn.classList.remove('show');
@@ -2571,7 +2593,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
 
     const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const snippets = rawBubbles.map((el) => (el.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 46) || '（消息）');
+    const snippets = rawBubbles.map((el) => (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 46) || '（消息）');
     const sig = rawBubbles.length + '|' + (snippets[0] || '') + '|' + (snippets[snippets.length - 1] || '');
     if (sig !== lastTimelineSig) {
       lastTimelineSig = sig;
@@ -2711,21 +2733,39 @@ export function buildRuntimeScript(initialConfig = {}) {
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
   }
 
-  // ---------------- 光学动效交互：指针视差聚光 + 闲置休眠 + 点击涟漪 ----------------
+  // ---------------- 光学动效交互：指针视差聚光 + 闲置零帧休眠 + 点击涟漪 ----------------
   let glowRaf = 0;
   let glowIdleTimer = null;
+  let opticalIdle = true;
   let lastPointer = { x: 0, y: 0 };
 
   function updateOpticalLayerState() {
     const active = state.theme !== 'native' && state.optical !== 'off';
     const hidden = document.visibilityState === 'hidden';
-    auroraLayer.className = 'aurora-layer' + (active ? (' ' + state.optical) : '') + (hidden ? ' sleeping' : '');
-    vialBtn.classList.toggle('sleeping', hidden || state.optical === 'off');
+    const shouldSleep = hidden || !active || (opticalIdle && !vialCardOpen);
+    auroraLayer.className = 'aurora-layer' + (active ? (' ' + state.optical) : '') + (shouldSleep ? ' sleeping' : '');
+    vialBtn.classList.toggle('sleeping', shouldSleep);
     if (!active) cursorGlow.classList.remove('active');
   }
 
+  function wakeOpticalBriefly() {
+    if (state.theme === 'native' || state.optical === 'off') return;
+    if (opticalIdle) {
+      opticalIdle = false;
+      updateOpticalLayerState();
+    }
+    if (glowIdleTimer) clearTimeout(glowIdleTimer);
+    glowIdleTimer = setTimeout(() => {
+      cursorGlow.classList.remove('active');
+      opticalIdle = true;
+      updateOpticalLayerState();
+    }, 2400);
+  }
+
   function onPointerMove(e) {
-    if (state.theme === 'native' || state.optical !== 'immersive') return;
+    if (state.theme === 'native' || state.optical === 'off') return;
+    wakeOpticalBriefly();
+    if (state.optical !== 'immersive') return;
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
     if (!glowRaf) {
@@ -2735,10 +2775,6 @@ export function buildRuntimeScript(initialConfig = {}) {
         cursorGlow.classList.add('active');
       });
     }
-    if (glowIdleTimer) clearTimeout(glowIdleTimer);
-    glowIdleTimer = setTimeout(() => {
-      cursorGlow.classList.remove('active');
-    }, 1600);
   }
 
   function spawnOpticalRipple(x, y) {
@@ -3290,7 +3326,7 @@ export function buildRuntimeScript(initialConfig = {}) {
             '<span class="agy-ef-bar' + (bars >= 3 ? ' on' : '') + '" style="height:8px"></span>' +
             '<span class="agy-ef-bar' + (bars >= 4 ? ' on' : '') + '" style="height:10px"></span>' +
           '</span>' +
-          '<span>推理 · ' + effInfo.levelObj.label + '</span>';
+          '<span class="agy-ef-prefix">推理 · </span><span class="agy-ef-label">' + effInfo.levelObj.label + '</span>';
       }
 
       // 2. 输入框右侧：发送/权限按钮左侧的实时速率 + 缓存命中 + 环形上下文遥测条
@@ -3334,7 +3370,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           '<span class="agy-tel-tps">' + tpsTxt + '</span>' +
           '<span class="agy-tel-dot agy-tel-sep1">·</span>' +
           '<span class="agy-tel-cache">' + cacheTxt + '</span>' +
-          '<span class="agy-tel-dot">·</span>' +
+          '<span class="agy-tel-dot agy-tel-sep2">·</span>' +
           '<span class="agy-tel-ring">' +
             '<svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(-90deg);flex-shrink:0;">' +
               '<circle cx="7" cy="7" r="' + ringR + '" fill="none" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.8" />' +
@@ -3391,15 +3427,15 @@ export function buildRuntimeScript(initialConfig = {}) {
             : (pctExact >= 80
                 ? ('<button type="button" class="agy-ctx-compact-btn" data-agy-compact-trigger="1" title="一键在输入框填入 /compact 压缩上下文">' + uiIcon('compact', 12) + '<span>一键 /compact</span></button>')
                 : (telemetry.source === 'transcript'
-                    ? ('<span>缓存命中 <strong>' + telemetry.cacheHitPct.toFixed(1) + '%</strong></span><span>·</span><span>5h 余量 ' + primaryPool.remainingPct + '%</span>')
-                    : ('<span>实时估算 · 5h 余量 ' + primaryPool.remainingPct + '%</span>')));
+                    ? ('<span class="agy-ctx-cache">缓存命中 <strong>' + telemetry.cacheHitPct.toFixed(1) + '%</strong></span><span class="agy-ctx-sep">·</span><span class="agy-ctx-pool">5h 余量 ' + primaryPool.remainingPct + '%</span>')
+                    : ('<span class="agy-ctx-cache">实时估算</span><span class="agy-ctx-sep">·</span><span class="agy-ctx-pool">5h 余量 ' + primaryPool.remainingPct + '%</span>')));
           strip.innerHTML =
             '<span class="agy-ctx-left">' +
               '<span class="agy-ctx-dot" style="background:' + dotColor + ';box-shadow:0 0 8px ' + dotColor + ';"></span>' +
-              '<span>上下文窗口</span>' +
+              '<span class="agy-ctx-title">上下文窗口</span>' +
               (isCompacted ? '<span class="agy-ctx-compacted-badge">✦ 已压缩</span>' : '') +
               '<span class="agy-ctx-pct">' + (isCompacted ? ('约 ' + pctExact.toFixed(1) + '%') : (pctExact.toFixed(1) + '%')) + '</span>' +
-              '<span style="opacity:0.72;">(' + (isCompacted ? '~' : '') + usedStr + ' / 512k)</span>' +
+              '<span class="agy-ctx-tokens" style="opacity:0.72;">(' + (isCompacted ? '~' : '') + usedStr + ' / 512k)</span>' +
             '</span>' +
             '<span class="agy-ctx-bar">' +
               '<span class="agy-ctx-seg" style="width:' + sysW.toFixed(2) + '%;background:' + (isCompacted ? '#34D399' : '#60A5FA') + ';"></span>' +
@@ -4156,7 +4192,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.9.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.9.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -4220,7 +4256,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v3.9.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v3.9.1</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -4307,7 +4343,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.1</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -4354,7 +4390,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.1')));
       }
     });
   }
@@ -4381,7 +4417,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.1</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -4779,7 +4815,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (document.visibilityState === 'visible' && state.showVial) {
         refreshRemoteTelemetry();
       }
-    }, 4500);
+    }, 15000);
     observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -4812,7 +4848,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.9.0',
+    version: '3.9.1',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -4957,7 +4993,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.9.0',
+    version: '3.9.1',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

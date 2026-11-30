@@ -418,7 +418,14 @@ async function cmdWatch(cfg, replaceExisting = false) {
     }
   };
 
-  const tick = async () => {
+  let lastFullSweepAt = 0;
+  const tick = async (forceSweep = false) => {
+    // 浏览器级 Target.setDiscoverTargets 事件监听已在线且已有挂载会话时，将兜底 HTTP 巡检放宽至 15s 一次，空闲近零功耗
+    const nowMs = Date.now();
+    if (!forceSweep && browserWatcher && sessions.size > 0 && (nowMs - lastFullSweepAt) < 15_000) {
+      return;
+    }
+    lastFullSweepAt = nowMs;
     let targets;
     try {
       targets = await listPageTargets({ host: cfg.cdpHost, port: cfg.cdpPort });
@@ -500,13 +507,13 @@ async function cmdWatch(cfg, replaceExisting = false) {
         });
         closeAllSessions();
         logInfo('[热重载] 检测到 config.json 更新，正在立即重新挂载到窗口...');
-        tick();
+        tick(true);
       }, 150);
     });
   } catch (_) {}
 
-  await tick();
-  const interval = setInterval(tick, Math.max(1000, Number(cfg.pollIntervalMs) || 2500));
+  await tick(true);
+  const interval = setInterval(() => tick(false), Math.max(1000, Number(cfg.pollIntervalMs) || 2500));
   const stopHandler = () => {
     clearTimeout(firstUpdateTimer);
     clearInterval(updateInterval);

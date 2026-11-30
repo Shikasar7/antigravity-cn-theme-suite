@@ -72,8 +72,12 @@ const POOL_BUDGETS = {
   claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 8_000_000, color: '#5E9EFF' },
 };
 
-// 按文件路径缓存解析结果（key -> { mtimeMs, size, summary }），确保轮询耗时 < 3ms
+// 按文件路径增量缓存解析状态（key -> { mtimeMs, size, parsedOffset, acc, summary }），避免重复全量读盘撑爆 V8 堆
 const parseCache = new Map();
+// 按 brainDir 缓存磁盘体积扫描结果（60s TTL，清理 scratch 后立即失效），避免每轮轮询递归 stat 数百个文件
+const diskSizeCache = new Map();
+const DISK_SIZE_TTL_MS = 60_000;
+const EVENT_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 export function getDefaultBrainDir() {
   return path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
@@ -96,58 +100,47 @@ export function formatModelDisplay(modelId) {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-/**
- * 解析单个 transcript.jsonl，返回该会话精确遥测摘要与按事件切片的 5h/每日统计。
- */
-export function parseTranscriptFile(filePath) {
-  let stat;
-  try {
-    stat = fs.statSync(filePath);
-  } catch (_) {
-    return null;
-  }
-  const cached = parseCache.get(filePath);
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-    return cached.summary;
-  }
+function createEmptyAcc() {
+  return {
+    latestModel: '',
+    latestInput: 0,
+    latestCacheRead: 0,
+    latestOutput: 0,
+    latestStepTs: 0,
+    latestStepDurationSec: 0,
+    latestTps: 0,
+    firstInputBaseline: 0,
+    totalInput: 0,
+    totalCacheRead: 0,
+    totalOutput: 0,
+    plannerSteps: 0,
+    userTurns: 0,
+    toolSteps: 0,
+    convChars: 0,
+    toolChars: 0,
+    compactCount: 0,
+    compactedPending: false,
+    compactedFromTokens: 0,
+    compactedSummaryTokens: 0,
+    compactedAt: 0,
+    lateNightSteps: 0,
+    prevEventTs: 0,
+    events: [],
+    dayCounts: Object.create(null),
+    dayTokens: Object.create(null),
+  };
+}
 
-  let raw = '';
-  try {
-    raw = fs.readFileSync(filePath, 'utf8');
-  } catch (_) {
-    return null;
-  }
+function cloneAccForTail(acc) {
+  return {
+    ...acc,
+    events: acc.events.slice(),
+    dayCounts: Object.assign(Object.create(null), acc.dayCounts),
+    dayTokens: Object.assign(Object.create(null), acc.dayTokens),
+  };
+}
 
-  const lines = raw.split(/\r?\n/);
-  let latestModel = '';
-  let latestInput = 0;
-  let latestCacheRead = 0;
-  let latestOutput = 0;
-  let latestStepTs = 0;
-  let latestStepDurationSec = 0;
-  let latestTps = 0;
-  let firstInputBaseline = 0;
-
-  let totalInput = 0;
-  let totalCacheRead = 0;
-  let totalOutput = 0;
-  let plannerSteps = 0;
-  let userTurns = 0;
-  let toolSteps = 0;
-  let convChars = 0;
-  let toolChars = 0;
-  let compactCount = 0;
-  let compactedPending = false;
-  let compactedFromTokens = 0;
-  let compactedSummaryTokens = 0;
-  let compactedAt = 0;
-  let lateNightSteps = 0;
-
-  let prevEventTs = 0;
-  const events = []; // { ts, pool, tokens, input, cacheRead, output }
-  const dayCounts = Object.create(null); // YYYY-MM-DD -> count
-  const dayTokens = Object.create(null); // YYYY-MM-DD -> tokens
-
+function ingestJsonlLines(acc, lines, fallbackMtimeMs, eventCutoffMs) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line || line[0] !== '{') continue;
@@ -163,169 +156,248 @@ export function parseTranscriptFile(filePath) {
     if (ts > 0) {
       const dtObj = new Date(ts);
       dayKey = dtObj.toISOString().slice(0, 10);
-      dayCounts[dayKey] = (dayCounts[dayKey] || 0) + 1;
+      acc.dayCounts[dayKey] = (acc.dayCounts[dayKey] || 0) + 1;
       if ((obj.type === 'USER_INPUT' || obj.type === 'PLANNER_RESPONSE') && dtObj.getHours() >= 0 && dtObj.getHours() < 5) {
-        lateNightSteps++;
+        acc.lateNightSteps++;
       }
     }
 
     if (obj.type === 'USER_INPUT') {
-      userTurns++;
-      convChars += typeof obj.content === 'string' ? obj.content.length : 0;
-      if (ts > 0) prevEventTs = ts;
+      acc.userTurns++;
+      acc.convChars += typeof obj.content === 'string' ? obj.content.length : 0;
+      if (ts > 0) acc.prevEventTs = ts;
       continue;
     }
 
     if (obj.type === 'GENERIC') {
-      toolSteps++;
-      toolChars += typeof obj.content === 'string' ? obj.content.length : 0;
-      if (ts > 0) prevEventTs = ts;
+      acc.toolSteps++;
+      acc.toolChars += typeof obj.content === 'string' ? obj.content.length : 0;
+      if (ts > 0) acc.prevEventTs = ts;
       continue;
     }
 
     if (obj.type === 'CHECKPOINT') {
       const status = String(obj.status || '').toUpperCase();
       if (status !== 'ERROR' && status !== 'FAILED') {
-        compactCount++;
+        acc.compactCount++;
         const cpInp = Number(obj.input_tokens) || 0;
         const cpCache = Number(obj.cache_read_tokens) || 0;
         const cpOut = Number(obj.output_tokens) || 0;
-        const prevTotal = latestInput + latestCacheRead + latestOutput;
-        compactedFromTokens = Math.max(cpInp + cpCache, prevTotal);
-        compactedSummaryTokens = cpOut;
-        compactedAt = ts || stat.mtimeMs;
-        compactedPending = true;
-        convChars = typeof obj.content === 'string' ? obj.content.length : 0;
-        toolChars = 0;
+        const prevTotal = acc.latestInput + acc.latestCacheRead + acc.latestOutput;
+        acc.compactedFromTokens = Math.max(cpInp + cpCache, prevTotal);
+        acc.compactedSummaryTokens = cpOut;
+        acc.compactedAt = ts || fallbackMtimeMs;
+        acc.compactedPending = true;
+        acc.convChars = typeof obj.content === 'string' ? obj.content.length : 0;
+        acc.toolChars = 0;
       }
-      if (ts > 0) prevEventTs = ts;
+      if (ts > 0) acc.prevEventTs = ts;
       continue;
     }
 
     if (obj.type === 'PLANNER_RESPONSE') {
-      plannerSteps++;
+      acc.plannerSteps++;
       const inp = Number(obj.input_tokens) || 0;
       const cache = Number(obj.cache_read_tokens) || 0;
       const out = Number(obj.output_tokens) || 0;
       const mdl = typeof obj.model === 'string' ? obj.model : '';
 
-      if (mdl) latestModel = mdl;
-      if (!firstInputBaseline && (inp + cache) > 0) {
-        firstInputBaseline = Math.min(inp + cache, 48000);
+      if (mdl) acc.latestModel = mdl;
+      if (!acc.firstInputBaseline && (inp + cache) > 0) {
+        acc.firstInputBaseline = Math.min(inp + cache, 48000);
       }
 
-      totalInput += inp;
-      totalCacheRead += cache;
-      totalOutput += out;
+      acc.totalInput += inp;
+      acc.totalCacheRead += cache;
+      acc.totalOutput += out;
       if (dayKey && (inp + cache + out) > 0) {
-        dayTokens[dayKey] = (dayTokens[dayKey] || 0) + inp + cache + out;
+        acc.dayTokens[dayKey] = (acc.dayTokens[dayKey] || 0) + inp + cache + out;
       }
 
       if ((inp + cache + out) > 0) {
-        compactedPending = false;
-        latestInput = inp;
-        latestCacheRead = cache;
-        latestOutput = out;
+        acc.compactedPending = false;
+        acc.latestInput = inp;
+        acc.latestCacheRead = cache;
+        acc.latestOutput = out;
         if (ts > 0) {
-          if (prevEventTs > 0 && ts > prevEventTs) {
-            const dt = (ts - prevEventTs) / 1000;
+          if (acc.prevEventTs > 0 && ts > acc.prevEventTs) {
+            const dt = (ts - acc.prevEventTs) / 1000;
             if (dt >= 0.4 && dt <= 180 && out > 0) {
-              latestStepDurationSec = dt;
-              latestTps = Math.min(480, Math.max(4, out / dt));
+              acc.latestStepDurationSec = dt;
+              acc.latestTps = Math.min(480, Math.max(4, out / dt));
             }
           }
-          latestStepTs = ts;
+          acc.latestStepTs = ts;
         }
-        events.push({
-          ts: ts || stat.mtimeMs,
-          pool: classifyModelPool(mdl),
-          input: inp,
-          cacheRead: cache,
-          output: out,
-          // 缓存命中通常按较低计费权重折算，计算 5h 负载时计入有效非缓存输入 + 输出 + 10% 缓存读取
-          weightedTokens: inp + out * 3 + Math.round(cache * 0.1),
-        });
+        const evTs = ts || fallbackMtimeMs;
+        // 仅保留最近 24h 内事件用于 5h 滚动配额池聚合，避免历史数万条事件常驻内存
+        if (evTs >= eventCutoffMs) {
+          acc.events.push({
+            ts: evTs,
+            pool: classifyModelPool(mdl),
+            input: inp,
+            cacheRead: cache,
+            output: out,
+            weightedTokens: inp + out * 3 + Math.round(cache * 0.1),
+          });
+        }
       }
 
-      convChars += (typeof obj.content === 'string' ? obj.content.length : 0)
+      acc.convChars += (typeof obj.content === 'string' ? obj.content.length : 0)
         + (typeof obj.thinking === 'string' ? obj.thinking.length : 0);
       if (Array.isArray(obj.tool_calls)) {
-        toolChars += JSON.stringify(obj.tool_calls).length;
+        acc.toolChars += JSON.stringify(obj.tool_calls).length;
       }
-      if (ts > 0) prevEventTs = ts;
+      if (ts > 0) acc.prevEventTs = ts;
     }
   }
+}
 
+function finalizeSummary(acc, stat) {
   // 计算当前上下文三段构成（总和严格等于 currentContextTokens）
-  const rawContextTokens = latestInput + latestCacheRead + latestOutput;
+  const rawContextTokens = acc.latestInput + acc.latestCacheRead + acc.latestOutput;
   let currentContextTokens = rawContextTokens;
   let systemTokens = 0;
   let conversationTokens = 0;
   let toolsTokens = 0;
 
-  if (compactedPending) {
-    // /compact 刚完成但尚未发起下一轮模型请求：用真实系统基线 + CHECKPOINT 摘要输出作为即时预估
-    const sysBaseline = firstInputBaseline || Math.min(20000, Math.round(rawContextTokens * 0.14) || 15000);
-    currentContextTokens = Math.min(DEFAULT_CONTEXT_WINDOW, sysBaseline + Math.max(0, compactedSummaryTokens));
+  if (acc.compactedPending) {
+    const sysBaseline = acc.firstInputBaseline || Math.min(20000, Math.round(rawContextTokens * 0.14) || 15000);
+    currentContextTokens = Math.min(DEFAULT_CONTEXT_WINDOW, sysBaseline + Math.max(0, acc.compactedSummaryTokens));
     systemTokens = Math.min(currentContextTokens, sysBaseline);
     conversationTokens = Math.max(0, currentContextTokens - systemTokens);
     toolsTokens = 0;
   } else if (currentContextTokens > 0) {
-    systemTokens = Math.min(currentContextTokens, firstInputBaseline || Math.round(currentContextTokens * 0.14));
+    systemTokens = Math.min(currentContextTokens, acc.firstInputBaseline || Math.round(currentContextTokens * 0.14));
     const remaining = Math.max(0, currentContextTokens - systemTokens);
-    const totalWeight = Math.max(1, convChars + toolChars);
-    toolsTokens = Math.round(remaining * (toolChars / totalWeight));
+    const totalWeight = Math.max(1, acc.convChars + acc.toolChars);
+    toolsTokens = Math.round(remaining * (acc.toolChars / totalWeight));
     conversationTokens = Math.max(0, remaining - toolsTokens);
   }
 
-  const latestPromptTotal = latestInput + latestCacheRead;
+  const latestPromptTotal = acc.latestInput + acc.latestCacheRead;
   const latestCacheHitPct = latestPromptTotal > 0
-    ? Number(((latestCacheRead / latestPromptTotal) * 100).toFixed(1))
+    ? Number(((acc.latestCacheRead / latestPromptTotal) * 100).toFixed(1))
     : 0;
 
-  const totalPromptAll = totalInput + totalCacheRead;
+  const totalPromptAll = acc.totalInput + acc.totalCacheRead;
   const sessionCacheHitPct = totalPromptAll > 0
-    ? Number(((totalCacheRead / totalPromptAll) * 100).toFixed(1))
+    ? Number(((acc.totalCacheRead / totalPromptAll) * 100).toFixed(1))
     : 0;
 
-  const summary = {
+  return {
     mtimeMs: stat.mtimeMs,
     fileBytes: stat.size,
-    latestModel,
-    latestInput,
-    latestCacheRead,
-    latestOutput,
+    latestModel: acc.latestModel,
+    latestInput: acc.latestInput,
+    latestCacheRead: acc.latestCacheRead,
+    latestOutput: acc.latestOutput,
     currentContextTokens,
     contextPct: Math.min(100, Number(((currentContextTokens / DEFAULT_CONTEXT_WINDOW) * 100).toFixed(1))),
     latestCacheHitPct,
     sessionCacheHitPct,
-    latestTps: Number(latestTps.toFixed(1)),
-    latestStepDurationSec: Number(latestStepDurationSec.toFixed(2)),
-    latestStepTs,
-    totalInput,
-    totalCacheRead,
-    totalOutput,
-    totalTokensAll: totalInput + totalCacheRead + totalOutput,
-    plannerSteps,
-    userTurns,
-    toolSteps,
-    compactCount,
-    compactedPending,
-    compactedFromTokens,
-    compactedSummaryTokens,
-    compactedAt,
-    lateNightSteps,
+    latestTps: Number(acc.latestTps.toFixed(1)),
+    latestStepDurationSec: Number(acc.latestStepDurationSec.toFixed(2)),
+    latestStepTs: acc.latestStepTs,
+    totalInput: acc.totalInput,
+    totalCacheRead: acc.totalCacheRead,
+    totalOutput: acc.totalOutput,
+    totalTokensAll: acc.totalInput + acc.totalCacheRead + acc.totalOutput,
+    plannerSteps: acc.plannerSteps,
+    userTurns: acc.userTurns,
+    toolSteps: acc.toolSteps,
+    compactCount: acc.compactCount,
+    compactedPending: acc.compactedPending,
+    compactedFromTokens: acc.compactedFromTokens,
+    compactedSummaryTokens: acc.compactedSummaryTokens,
+    compactedAt: acc.compactedAt,
+    lateNightSteps: acc.lateNightSteps,
     breakdown: {
       system: systemTokens,
       conversation: conversationTokens,
       tools: toolsTokens,
     },
-    events,
-    dayCounts,
-    dayTokens,
+    events: acc.events,
+    dayCounts: acc.dayCounts,
+    dayTokens: acc.dayTokens,
   };
+}
 
-  parseCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, summary });
+/**
+ * 解析单个 transcript.jsonl（按字节偏移量增量追加读取），返回该会话精确遥测摘要与 5h/每日统计。
+ */
+export function parseTranscriptFile(filePath, nowMs = Date.now()) {
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch (_) {
+    parseCache.delete(filePath);
+    return null;
+  }
+  const cached = parseCache.get(filePath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached.summary;
+  }
+
+  const eventCutoffMs = nowMs - EVENT_RETENTION_MS;
+  let parsedOffset = 0;
+  let acc;
+  if (cached && cached.acc && stat.size >= cached.parsedOffset) {
+    parsedOffset = cached.parsedOffset;
+    acc = cached.acc;
+    // 定期裁剪超过保留窗口的旧事件，防止长驻进程内存缓慢增长
+    if (acc.events.length > 64 && acc.events[0].ts < eventCutoffMs) {
+      acc.events = acc.events.filter((ev) => ev.ts >= eventCutoffMs);
+    }
+  } else {
+    acc = createEmptyAcc();
+  }
+
+  const deltaBytes = stat.size - parsedOffset;
+  let tailLine = '';
+  if (deltaBytes > 0) {
+    let fd = -1;
+    let buf;
+    try {
+      fd = fs.openSync(filePath, 'r');
+      buf = Buffer.allocUnsafe(deltaBytes);
+      const bytesRead = fs.readSync(fd, buf, 0, deltaBytes, parsedOffset);
+      if (bytesRead < deltaBytes) buf = buf.subarray(0, bytesRead);
+    } catch (_) {
+      return cached ? cached.summary : null;
+    } finally {
+      if (fd >= 0) {
+        try { fs.closeSync(fd); } catch (_) {}
+      }
+    }
+
+    const lastNl = buf.lastIndexOf(0x0a);
+    if (lastNl >= 0) {
+      const completeStr = buf.subarray(0, lastNl).toString('utf8');
+      ingestJsonlLines(acc, completeStr.split(/\r?\n/), stat.mtimeMs, eventCutoffMs);
+      parsedOffset += lastNl + 1;
+      if (lastNl + 1 < buf.length) {
+        tailLine = buf.subarray(lastNl + 1).toString('utf8').trim();
+      }
+    } else {
+      tailLine = buf.toString('utf8').trim();
+    }
+  }
+
+  let effectiveAcc = acc;
+  if (tailLine && tailLine[0] === '{') {
+    effectiveAcc = cloneAccForTail(acc);
+    ingestJsonlLines(effectiveAcc, [tailLine], stat.mtimeMs, eventCutoffMs);
+  }
+
+  const summary = finalizeSummary(effectiveAcc, stat);
+  parseCache.set(filePath, {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    parsedOffset,
+    acc,
+    summary,
+  });
   return summary;
 }
 
@@ -448,7 +520,7 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   for (const dir of subdirs) {
     const tPath = path.join(brainDir, dir.name, '.system_generated', 'logs', 'transcript.jsonl');
     if (!fs.existsSync(tPath)) continue;
-    const s = parseTranscriptFile(tPath);
+    const s = parseTranscriptFile(tPath, nowMs);
     if (!s) continue;
 
     if (safeConvId && dir.name === safeConvId) {
@@ -560,7 +632,14 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
     totalNewTokens,
   });
 
-  const disk = walkDirSize(brainDir);
+  let disk;
+  const diskCached = diskSizeCache.get(brainDir);
+  if (diskCached && (nowMs - diskCached.ts) < DISK_SIZE_TTL_MS) {
+    disk = diskCached.result;
+  } else {
+    disk = walkDirSize(brainDir);
+    diskSizeCache.set(brainDir, { ts: nowMs, result: disk });
+  }
 
   return {
     ok: true,
@@ -658,6 +737,7 @@ export function cleanScratchCache({ brainDir = getDefaultBrainDir() } = {}) {
     }
   }
 
+  diskSizeCache.delete(brainDir);
   return {
     ok: true,
     removedFiles,
