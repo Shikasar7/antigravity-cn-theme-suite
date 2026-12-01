@@ -535,7 +535,35 @@ export function getOpticalShadowCss() {
       color: var(--d-fg);
     }
 
-    /* 5h 模型配额池进度条 */
+    /* 5h / 7d 模型配额池进度条与分段切换 */
+    .pool-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--d-hover);
+      border: 1px solid var(--d-border);
+    }
+    .pool-seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--d-muted);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 3px 7px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .pool-seg-btn:hover { color: var(--d-fg); }
+    .pool-seg-btn.active {
+      background: var(--d-surface);
+      color: var(--d-fg);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
     .pool-list {
       display: flex;
       flex-direction: column;
@@ -579,6 +607,43 @@ export function getOpticalShadowCss() {
       border-radius: 999px;
       transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
       box-shadow: 0 0 10px currentColor;
+    }
+    .pool-weekly-foot {
+      margin-top: 2px;
+      padding: 6px 8px 5px;
+      border-radius: 8px;
+      border: 1px solid var(--d-border);
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .pool-weekly-foot:hover {
+      background: var(--d-hover);
+      border-color: rgba(157, 123, 247, 0.35);
+    }
+    .pool-weekly-hint {
+      font-size: 9.5px;
+      font-weight: 500;
+      color: var(--d-muted);
+      margin-left: 2px;
+    }
+    .pool-track-thin {
+      height: 4px;
+    }
+    .pool-weekly-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10.5px;
+      color: var(--d-muted);
+    }
+    .pool-weekly-summary strong {
+      color: var(--d-fg);
+      font-family: ui-monospace, Consolas, monospace;
     }
 
     /* 28 天异界远征历与冒险者阶位卡 */

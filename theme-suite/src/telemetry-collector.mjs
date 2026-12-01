@@ -15,6 +15,7 @@ import os from 'node:os';
 
 const DEFAULT_CONTEXT_WINDOW = 512000;
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 异世界冒险者公会阶位表（完全基于本机真实累计新 Token 折算经验与等级）
 const ADVENTURE_RANKS = [
@@ -65,11 +66,11 @@ export function computeAdventureBadges(stats = {}) {
   ];
 }
 
-// 5h 滚动参考预算池（用于直观展示余量进度条；用户可在面板内随时一键打开官方 View Usage 对照）
+// 5h & 7d 滚动参考预算池（用于直观展示余量进度条；用户可在面板内随时一键打开官方 View Usage 对照）
 const POOL_BUDGETS = {
-  geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 12_000_000, color: '#9D7BF7' },
-  geminiFlash: { id: 'geminiFlash', label: 'Gemini Flash', softTokenBudget: 20_000_000, color: '#58C4DC' },
-  claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 8_000_000, color: '#5E9EFF' },
+  geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 12_000_000, weeklySoftTokenBudget: 120_000_000, color: '#9D7BF7' },
+  geminiFlash: { id: 'geminiFlash', label: 'Gemini Flash', softTokenBudget: 20_000_000, weeklySoftTokenBudget: 240_000_000, color: '#58C4DC' },
+  claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 8_000_000, weeklySoftTokenBudget: 72_000_000, color: '#5E9EFF' },
 };
 
 // 按文件路径增量缓存解析状态（key -> { mtimeMs, size, parsedOffset, acc, summary }），避免重复全量读盘撑爆 V8 堆
@@ -77,7 +78,7 @@ const parseCache = new Map();
 // 按 brainDir 缓存磁盘体积扫描结果（60s TTL，清理 scratch 后立即失效），避免每轮轮询递归 stat 数百个文件
 const diskSizeCache = new Map();
 const DISK_SIZE_TTL_MS = 60_000;
-const EVENT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const EVENT_RETENTION_MS = 8 * 24 * 60 * 60 * 1000;
 
 export function getDefaultBrainDir() {
   return path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
@@ -230,7 +231,7 @@ function ingestJsonlLines(acc, lines, fallbackMtimeMs, eventCutoffMs) {
           acc.latestStepTs = ts;
         }
         const evTs = ts || fallbackMtimeMs;
-        // 仅保留最近 24h 内事件用于 5h 滚动配额池聚合，避免历史数万条事件常驻内存
+        // 仅保留最近 8 天内事件用于 5h / 7d 滚动配额池聚合，避免历史数万条事件常驻内存
         if (evTs >= eventCutoffMs) {
           acc.events.push({
             ts: evTs,
@@ -436,14 +437,19 @@ function walkDirSize(dirPath, options = {}) {
 function formatCountdown(ms) {
   if (!ms || ms <= 0) return 'READY';
   const totalMin = Math.max(1, Math.ceil(ms / 60000));
-  const h = Math.floor(totalMin / 60);
+  const totalHours = Math.floor(totalMin / 60);
+  if (totalHours >= 24) {
+    const d = Math.floor(totalHours / 24);
+    const h = totalHours % 24;
+    return h > 0 ? `${d}d ${h}h` : `${d}d`;
+  }
   const m = totalMin % 60;
-  if (h > 0) return `${h}h ${m}m`;
+  if (totalHours > 0) return `${totalHours}h ${m}m`;
   return `${m}m`;
 }
 
 /**
- * 采集完整遥测快照（当前会话 + 5h 模型配额池 + 28 天活跃轨迹 + 本地轨迹缓存体积）。
+ * 采集完整遥测快照（当前会话 + 5h/7d 模型配额池 + 28 天活跃轨迹 + 本地轨迹缓存体积）。
  */
 export function collectTelemetry({ conversationId = '', brainDir = getDefaultBrainDir(), nowMs = Date.now() } = {}) {
   const safeConvId = typeof conversationId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(conversationId.trim())
@@ -464,7 +470,18 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
         usedTokens5h: 0,
         calls5h: 0,
         resetText: 'READY',
+        remainingPct7d: 100,
+        usedTokens7d: 0,
+        calls7d: 0,
+        resetText7d: 'READY',
       })),
+      weekly: {
+        remainingPct: 100,
+        usedTokens7d: 0,
+        weightedTokens7d: 0,
+        calls7d: 0,
+        resetText: 'READY',
+      },
       trajectory: {
         sessions: 0,
         totalTokens: 0,
@@ -497,10 +514,11 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   }
 
   const cutoff5h = nowMs - FIVE_HOURS_MS;
+  const cutoff7d = nowMs - SEVEN_DAYS_MS;
   const poolAgg = {
-    geminiPro: { weighted: 0, raw: 0, calls: 0, earliestTs: 0 },
-    geminiFlash: { weighted: 0, raw: 0, calls: 0, earliestTs: 0 },
-    claude: { weighted: 0, raw: 0, calls: 0, earliestTs: 0 },
+    geminiPro: { weighted: 0, raw: 0, calls: 0, earliestTs: 0, weighted7d: 0, raw7d: 0, calls7d: 0, earliestTs7d: 0 },
+    geminiFlash: { weighted: 0, raw: 0, calls: 0, earliestTs: 0, weighted7d: 0, raw7d: 0, calls7d: 0, earliestTs7d: 0 },
+    claude: { weighted: 0, raw: 0, calls: 0, earliestTs: 0, weighted7d: 0, raw7d: 0, calls7d: 0, earliestTs7d: 0 },
   };
   const modelUsage = Object.create(null);
   const allDayCounts = Object.create(null);
@@ -550,13 +568,22 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
     }
 
     for (const ev of s.events) {
-      if (ev.ts >= cutoff5h) {
+      if (ev.ts >= cutoff7d) {
         const bucket = poolAgg[ev.pool] || poolAgg.geminiPro;
-        bucket.weighted += ev.weightedTokens;
-        bucket.raw += ev.input + ev.cacheRead + ev.output;
-        bucket.calls++;
-        if (!bucket.earliestTs || ev.ts < bucket.earliestTs) {
-          bucket.earliestTs = ev.ts;
+        const rawTok = ev.input + ev.cacheRead + ev.output;
+        bucket.weighted7d += ev.weightedTokens;
+        bucket.raw7d += rawTok;
+        bucket.calls7d++;
+        if (!bucket.earliestTs7d || ev.ts < bucket.earliestTs7d) {
+          bucket.earliestTs7d = ev.ts;
+        }
+        if (ev.ts >= cutoff5h) {
+          bucket.weighted += ev.weightedTokens;
+          bucket.raw += rawTok;
+          bucket.calls++;
+          if (!bucket.earliestTs || ev.ts < bucket.earliestTs) {
+            bucket.earliestTs = ev.ts;
+          }
         }
       }
     }
@@ -565,6 +592,12 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   const cur = activeSummary || (!safeConvId ? fallbackLatestSummary : null);
   const resolvedConvId = activeSummary ? safeConvId : (!safeConvId ? fallbackConvId : safeConvId);
 
+  let weeklyWeightedTotal = 0;
+  let weeklyRawTotal = 0;
+  let weeklyCallsTotal = 0;
+  let weeklyBudgetTotal = 0;
+  let weeklyEarliestTs = 0;
+
   const pools = Object.values(POOL_BUDGETS).map((cfg) => {
     const agg = poolAgg[cfg.id];
     const usedRatio = Math.min(1, agg.weighted / cfg.softTokenBudget);
@@ -572,6 +605,21 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       ? Math.min(99, Math.max(0, Math.round((1 - usedRatio) * 100)))
       : 100;
     const resetMs = agg.earliestTs ? Math.max(0, agg.earliestTs + FIVE_HOURS_MS - nowMs) : 0;
+
+    const usedRatio7d = Math.min(1, agg.weighted7d / cfg.weeklySoftTokenBudget);
+    const remainingPct7d = agg.calls7d > 0
+      ? Math.min(99, Math.max(0, Math.round((1 - usedRatio7d) * 100)))
+      : 100;
+    const resetMs7d = agg.earliestTs7d ? Math.max(0, agg.earliestTs7d + SEVEN_DAYS_MS - nowMs) : 0;
+
+    weeklyWeightedTotal += agg.weighted7d;
+    weeklyRawTotal += agg.raw7d;
+    weeklyCallsTotal += agg.calls7d;
+    weeklyBudgetTotal += cfg.weeklySoftTokenBudget;
+    if (agg.earliestTs7d && (!weeklyEarliestTs || agg.earliestTs7d < weeklyEarliestTs)) {
+      weeklyEarliestTs = agg.earliestTs7d;
+    }
+
     return {
       id: cfg.id,
       label: cfg.label,
@@ -581,8 +629,25 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       weightedTokens5h: agg.weighted,
       calls5h: agg.calls,
       resetText: agg.calls > 0 ? formatCountdown(resetMs) : 'READY',
+      remainingPct7d,
+      usedTokens7d: agg.raw7d,
+      weightedTokens7d: agg.weighted7d,
+      calls7d: agg.calls7d,
+      resetText7d: agg.calls7d > 0 ? formatCountdown(resetMs7d) : 'READY',
     };
   });
+
+  const weeklyUsedRatio = Math.min(1, weeklyWeightedTotal / Math.max(1, weeklyBudgetTotal));
+  const weeklyResetMs = weeklyEarliestTs ? Math.max(0, weeklyEarliestTs + SEVEN_DAYS_MS - nowMs) : 0;
+  const weekly = {
+    remainingPct: weeklyCallsTotal > 0
+      ? Math.min(99, Math.max(0, Math.round((1 - weeklyUsedRatio) * 100)))
+      : 100,
+    usedTokens7d: weeklyRawTotal,
+    weightedTokens7d: weeklyWeightedTotal,
+    calls7d: weeklyCallsTotal,
+    resetText: weeklyCallsTotal > 0 ? formatCountdown(weeklyResetMs) : 'READY',
+  };
 
   // 28 天热力图（近 28 天，每天 0-4 级强度）
   const heatmap = [];
@@ -673,6 +738,7 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
         }
       : null,
     pools,
+    weekly,
     trajectory: {
       sessions: subdirs.length,
       totalTokens,

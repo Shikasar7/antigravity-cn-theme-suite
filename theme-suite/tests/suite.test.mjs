@@ -247,6 +247,8 @@ test('生成的浏览器自包含运行时脚本语法合法', () => {
   assert.ok(script.length > 5000);
   assert.match(script, /createSilkWavesEngine/);
   assert.match(script, /#version 300 es/);
+  assert.match(script, /function isReadingLayoutBound\(/);
+  assert.match(script, /\[data-testid="autoscroll-viewport"\] > div\.mx-auto\.w-full/);
   // 用 Function 构造器静态验证 JS 语法无误
   assert.doesNotThrow(() => new Function(script));
 });
@@ -310,15 +312,24 @@ test('本地全息遥测采集器：真实解析缓存命中、上下文三段�
   const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-telemetry-test-'));
   try {
     const convId = 'conv-12345678-test';
+    const oldConvId = 'conv-87654321-prevday';
     const logsDir = path.join(tmpBrain, convId, '.system_generated', 'logs');
+    const oldLogsDir = path.join(tmpBrain, oldConvId, '.system_generated', 'logs');
     const scratchDir = path.join(tmpBrain, convId, 'scratch');
     fs.mkdirSync(logsDir, { recursive: true });
+    fs.mkdirSync(oldLogsDir, { recursive: true });
     fs.mkdirSync(scratchDir, { recursive: true });
 
     const now = Date.now();
+    const t0Old = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString(); // 2 天前跨会话记录：仅计入 7d 周池，不计入 5h 池
     const t1 = new Date(now - 60_000).toISOString();
     const t2 = new Date(now - 52_000).toISOString();
     const t3 = new Date(now - 40_000).toISOString();
+    fs.writeFileSync(
+      path.join(oldLogsDir, 'transcript.jsonl'),
+      JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', created_at: t0Old, model: 'claude-4-sonnet', input_tokens: 40000, cache_read_tokens: 100000, output_tokens: 4000, content: '前日记录' }) + '\n',
+      'utf8',
+    );
     const lines = [
       JSON.stringify({ step_index: 0, type: 'USER_INPUT', created_at: t1, content: '请帮我分析项目架构' }),
       JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', created_at: t2, model: 'gemini-4-neon-xhigh', input_tokens: 18000, cache_read_tokens: 0, output_tokens: 600, content: '开始分析' }),
@@ -339,7 +350,12 @@ test('本地全息遥测采集器：真实解析缓存命中、上下文三段�
       snap.current.contextTokens,
     );
     const proPool = snap.pools.find((p) => p.id === 'geminiPro');
-    assert.ok(proPool && proPool.calls5h === 2 && proPool.remainingPct < 100);
+    const claudePool = snap.pools.find((p) => p.id === 'claude');
+    assert.ok(proPool && proPool.calls5h === 2 && proPool.remainingPct < 100 && proPool.calls7d === 2 && proPool.remainingPct7d < 100);
+    assert.ok(claudePool && claudePool.calls5h === 0 && claudePool.remainingPct === 100 && claudePool.calls7d === 1 && claudePool.remainingPct7d < 100);
+    assert.match(claudePool.resetText7d, /^\d+d/);
+    assert.ok(snap.weekly && snap.weekly.calls7d === 3 && snap.weekly.remainingPct < 100);
+    assert.match(snap.weekly.resetText, /^\d+d/);
     assert.equal(snap.storage.scratchFiles, 1);
     assert.ok(snap.trajectory.adventure && snap.trajectory.adventure.level >= 1);
     assert.equal(computeAdventureRank(0).rank, 'F');

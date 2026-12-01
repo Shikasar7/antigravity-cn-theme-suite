@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.1
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.2
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -894,10 +894,17 @@ export function buildRuntimeScript(initialConfig = {}) {
     totalCacheRead: 0,
     breakdown: { system: 0, conversation: 0, tools: 0 },
     pools: [
-      { id: 'geminiPro', label: 'Gemini Pro / Neon', color: '#9D7BF7', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY' },
-      { id: 'geminiFlash', label: 'Gemini Flash', color: '#58C4DC', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY' },
-      { id: 'claude', label: 'Claude Pool', color: '#5E9EFF', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY' },
+      { id: 'geminiPro', label: 'Gemini Pro / Neon', color: '#9D7BF7', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY', remainingPct7d: 100, usedTokens7d: 0, calls7d: 0, resetText7d: 'READY' },
+      { id: 'geminiFlash', label: 'Gemini Flash', color: '#58C4DC', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY', remainingPct7d: 100, usedTokens7d: 0, calls7d: 0, resetText7d: 'READY' },
+      { id: 'claude', label: 'Claude Pool', color: '#5E9EFF', remainingPct: 100, usedTokens5h: 0, calls5h: 0, resetText: 'READY', remainingPct7d: 100, usedTokens7d: 0, calls7d: 0, resetText7d: 'READY' },
     ],
+    weekly: {
+      remainingPct: 100,
+      usedTokens7d: 0,
+      weightedTokens7d: 0,
+      calls7d: 0,
+      resetText: 'READY',
+    },
     trajectory: {
       sessions: 0,
       totalTokens: 0,
@@ -928,6 +935,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   let liveStreamTps = 0;
   let liveTtftSec = 0;
   let vialTab = 'quota'; // 'quota' | 'activity'
+  let quotaWindowTab = '5h'; // '5h' | '7d'
   let updateState = { busy: false, checked: false, hasUpdate: false, latestVersion: '', error: '' };
   let effortCardOpen = false;
   let effortSwitching = false;
@@ -1057,6 +1065,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         totalCacheRead: cur.totalCacheRead || 0,
         breakdown: cur.breakdown || { system: 0, conversation: cur.contextTokens, tools: 0 },
         pools: (remoteTelemetry && remoteTelemetry.pools) || telemetry.pools,
+        weekly: (remoteTelemetry && remoteTelemetry.weekly) || telemetry.weekly,
         trajectory: (remoteTelemetry && remoteTelemetry.trajectory) || telemetry.trajectory,
         storage: (remoteTelemetry && remoteTelemetry.storage) || telemetry.storage,
         isStreaming,
@@ -1086,6 +1095,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         totalCacheRead: 0,
         breakdown: { system: sys, conversation: Math.max(0, rem - tools), tools },
         pools: (remoteTelemetry && remoteTelemetry.pools) || telemetry.pools,
+        weekly: (remoteTelemetry && remoteTelemetry.weekly) || telemetry.weekly,
         trajectory: (remoteTelemetry && remoteTelemetry.trajectory) || telemetry.trajectory,
         storage: (remoteTelemetry && remoteTelemetry.storage) || telemetry.storage,
         isStreaming,
@@ -1103,8 +1113,9 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   let telemetryInFlight = false;
-  async function refreshRemoteTelemetry() {
-    if (!hasNativeBridge() || telemetryInFlight || document.visibilityState === 'hidden') return;
+  async function refreshRemoteTelemetry(force) {
+    if (!hasNativeBridge() || telemetryInFlight) return;
+    if (!force && remoteTelemetry && document.visibilityState === 'hidden') return;
     telemetryInFlight = true;
     try {
       const cid = extractConversationId();
@@ -1170,6 +1181,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     const syncAttrEls = new Set();
     let needsHousekeeping = false;
     let touchedTitleMenu = false;
+    let hasAddedElement = false;
 
     for (const m of mutations) {
       const target = m.target;
@@ -1187,6 +1199,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           if (n.nodeType === 1) {
             if (n.id === HOST_ID || n.hasAttribute('data-agy-injected')) continue;
             needsHousekeeping = true;
+            hasAddedElement = true;
             if (state.langZh) syncElementRoots.add(n);
             if (!touchedTitleMenu && ((n.matches && n.matches('.border-menu-border')) || (n.querySelector && n.querySelector('.border-menu-border')))) {
               touchedTitleMenu = true;
@@ -1256,6 +1269,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       injectTitleMenuUpdateOption();
     }
 
+    // 新增 DOM 节点时 0ms 同步检查正文/输入框容器是否均已绑定，避免冷启动或切会话时错位闪烁
+    if (hasAddedElement && state.theme !== 'native' && !isReadingLayoutBound()) {
+      syncReadingLayout();
+    }
+
     if (needsHousekeeping && !mutationTimer) {
       mutationTimer = setTimeout(() => {
         mutationTimer = null;
@@ -1274,8 +1292,8 @@ export function buildRuntimeScript(initialConfig = {}) {
         computeTelemetry();
         renderVial();
         syncComposerInlineWidgets();
-        // 仅在阅读容器尚未挂载或切换会话被重建时重新绑定（常规 resize 由 ResizeObserver 负责，零重排）
-        if (!readingPaneEl || !document.contains(readingPaneEl)) {
+        // 仅在正文或输入框容器尚未挂载/切换会话被重建时重新绑定（常规流式与 resize 零重排）
+        if (!isReadingLayoutBound()) {
           syncReadingLayout();
         }
         syncPromptTimeline();
@@ -1286,6 +1304,24 @@ export function buildRuntimeScript(initialConfig = {}) {
   // ---------------- 正文视觉居中与自由排版引擎 ----------------
   let readingPaneRo = null;
   let readingPaneEl = null;
+  let readingComposerWrapEl = null;
+  let readingComposerColEl = null;
+  let readingMsgWrapEl = null;
+  let readingMsgColEl = null;
+
+  function isReadingLayoutBound() {
+    if (state.theme === 'native' || !PAYLOAD.themes[state.theme]) return true;
+    if (!readingPaneEl || !document.contains(readingPaneEl)) return false;
+    if (!readingComposerWrapEl || !document.contains(readingComposerWrapEl) || readingComposerWrapEl.getAttribute('data-agy-chat-wrap') !== '1') return false;
+    if (!readingComposerColEl || !document.contains(readingComposerColEl) || readingComposerColEl.getAttribute('data-agy-chat-col') !== '1') return false;
+    if (readingMsgWrapEl && readingMsgColEl) {
+      if (!document.contains(readingMsgWrapEl) || readingMsgWrapEl.getAttribute('data-agy-chat-wrap') !== '1') return false;
+      if (!document.contains(readingMsgColEl) || readingMsgColEl.getAttribute('data-agy-chat-col') !== '1') return false;
+      return true;
+    }
+    // 冷启动或新对话发出首条消息时，正文视口可能晚于输入框挂载：仅在出现候选节点时触发绑定
+    return !readingPaneEl.querySelector('[data-testid="autoscroll-viewport"] > div.mx-auto.w-full, div.mx-auto.w-full');
+  }
 
   function cleanupReadingLayout() {
     if (readingPaneRo) {
@@ -1293,6 +1329,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       readingPaneRo = null;
     }
     readingPaneEl = null;
+    readingComposerWrapEl = null;
+    readingComposerColEl = null;
+    readingMsgWrapEl = null;
+    readingMsgColEl = null;
     document.querySelectorAll('[data-agy-chat-col="1"]').forEach((el) => el.removeAttribute('data-agy-chat-col'));
     document.querySelectorAll('[data-agy-chat-wrap="1"]').forEach((el) => el.removeAttribute('data-agy-chat-wrap'));
     const rs = document.documentElement.style;
@@ -1352,14 +1392,25 @@ export function buildRuntimeScript(initialConfig = {}) {
     let msgCol = null;
     let msgWrap = null;
     if (paneEl) {
-      const candidates = paneEl.querySelectorAll('div.mx-auto.w-full');
-      for (const el of candidates) {
-        if (el.closest('#' + HOST_ID)) continue;
-        const mw = getComputedStyle(el).maxWidth;
-        if (el.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
-          msgCol = el;
-          msgWrap = el.parentElement;
-          break;
+      // 优先精确匹配主聊天视口 [data-testid="autoscroll-viewport"] 的直接子列，避免误匹配其他 mx-auto 区块
+      const vpCol = paneEl.querySelector('[data-testid="autoscroll-viewport"] > div.mx-auto.w-full');
+      if (vpCol && !vpCol.closest('#' + HOST_ID)) {
+        const mw = getComputedStyle(vpCol).maxWidth;
+        if (vpCol.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+          msgCol = vpCol;
+          msgWrap = vpCol.parentElement;
+        }
+      }
+      if (!msgCol) {
+        const candidates = paneEl.querySelectorAll('div.mx-auto.w-full');
+        for (const el of candidates) {
+          if (el.closest('#' + HOST_ID)) continue;
+          const mw = getComputedStyle(el).maxWidth;
+          if (el.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+            msgCol = el;
+            msgWrap = el.parentElement;
+            break;
+          }
         }
       }
     }
@@ -1381,6 +1432,10 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (composerWrap) composerWrap.setAttribute('data-agy-chat-wrap', '1');
     if (msgCol) msgCol.setAttribute('data-agy-chat-col', '1');
     if (msgWrap) msgWrap.setAttribute('data-agy-chat-wrap', '1');
+    readingComposerColEl = composerCol;
+    readingComposerWrapEl = composerWrap;
+    readingMsgColEl = msgCol;
+    readingMsgWrapEl = msgWrap;
 
     const measureEl = paneEl || msgWrap || composerWrap;
     if (measureEl && typeof ResizeObserver === 'function' && measureEl !== readingPaneEl) {
@@ -2789,6 +2844,10 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   function onVisibilityChange() {
     updateOpticalLayerState();
+    if (document.visibilityState === 'visible') {
+      if (state.showVial) refreshRemoteTelemetry(true);
+      if (state.theme !== 'native' && !isReadingLayoutBound()) syncReadingLayout();
+    }
   }
 
   // ---------------- 自动昼夜跟随系统 ----------------
@@ -3800,6 +3859,15 @@ export function buildRuntimeScript(initialConfig = {}) {
       renderVial();
       return;
     }
+    const poolWinBtn = e.target.closest('[data-pool-win]');
+    if (poolWinBtn) {
+      const nextWin = poolWinBtn.getAttribute('data-pool-win');
+      if (nextWin === '5h' || nextWin === '7d') {
+        quotaWindowTab = nextWin;
+        renderVial();
+      }
+      return;
+    }
     const actBtn = e.target.closest('[data-holo-act]');
     if (!actBtn) return;
     const act = actBtn.getAttribute('data-holo-act');
@@ -3807,8 +3875,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       vialCardOpen = false;
       renderDock();
     } else if (act === 'refresh') {
-      await refreshRemoteTelemetry();
-      showToast('已刷新本地遥测与 5h 配额统计');
+      await refreshRemoteTelemetry(true);
+      showToast('已刷新本地遥测与 5h / 7d 配额统计');
     } else if (act === 'quick-compact') {
       vialCardOpen = false;
       renderDock();
@@ -3865,9 +3933,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       '</span>' +
       '<span>' + pctRound + '%</span>';
 
-    // 顶栏右上角常驻 5h 额度 & 缓存命中迷你胶囊
+    // 顶栏右上角常驻 5h 额度 & 缓存命中迷你胶囊（悬浮提示同步展示 7d 周余量）
     const primaryPool = (telemetry.pools && telemetry.pools[0]) || { remainingPct: 100, resetText: 'READY' };
+    const weeklyInfo = telemetry.weekly || { remainingPct: 100, usedTokens7d: 0, calls7d: 0, resetText: 'READY' };
     const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
+    topQuotaPill.title = '5h 滚动余量 ' + primaryPool.remainingPct + '% · 周余量(7d) ' + weeklyInfo.remainingPct + '% · ' + topCacheStr + '（Alt+Shift+Q 展开详情）';
     topQuotaPill.innerHTML =
       '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
       '<span>5h ' + primaryPool.remainingPct + '%</span>' +
@@ -3948,15 +4018,38 @@ export function buildRuntimeScript(initialConfig = {}) {
           (tr.topModelDisplay ? '<div class="holo-kv-strip"><span>契约伙伴</span><strong>' + esc(tr.topModelDisplay) + '</strong></div>' : '') +
         '</div>';
     } else {
-      const poolsHtml = (telemetry.pools || []).map((p) =>
-        '<div class="pool-item">' +
-          '<div class="pool-head">' +
-            '<span class="pool-name"><span style="color:' + p.color + ';">✦</span>' + esc(p.label) + '</span>' +
-            '<span class="pool-meta"><strong>' + p.remainingPct + '%</strong><span class="pool-reset">· ' + esc(p.resetText) + '</span></span>' +
-          '</div>' +
-          '<div class="pool-track"><div class="pool-fill" style="width:' + p.remainingPct + '%;background:' + p.color + ';color:' + p.color + ';"></div></div>' +
-        '</div>'
-      ).join('');
+      const isWeeklyView = quotaWindowTab === '7d';
+      const poolsHtml = (telemetry.pools || []).map((p) => {
+        const pctVal = isWeeklyView
+          ? (typeof p.remainingPct7d === 'number' ? p.remainingPct7d : 100)
+          : (typeof p.remainingPct === 'number' ? p.remainingPct : 100);
+        const resetVal = isWeeklyView ? (p.resetText7d || 'READY') : (p.resetText || 'READY');
+        const tipText = '5h 余量 ' + (p.remainingPct ?? 100) + '%（' + (p.calls5h || 0) + ' 次） · 7d 周余量 ' + (p.remainingPct7d ?? 100) + '%（' + (p.calls7d || 0) + ' 次 · ' + formatCompactNum(p.usedTokens7d || 0) + ' tok）';
+        return (
+          '<div class="pool-item" title="' + esc(tipText) + '">' +
+            '<div class="pool-head">' +
+              '<span class="pool-name"><span style="color:' + p.color + ';">✦</span>' + esc(p.label) + '</span>' +
+              '<span class="pool-meta"><strong>' + pctVal + '%</strong><span class="pool-reset">· ' + esc(resetVal) + '</span></span>' +
+            '</div>' +
+            '<div class="pool-track"><div class="pool-fill" style="width:' + pctVal + '%;background:' + p.color + ';color:' + p.color + ';"></div></div>' +
+          '</div>'
+        );
+      }).join('');
+
+      const weeklyFooterHtml = isWeeklyView
+        ? ('<div class="pool-weekly-foot" data-pool-win="5h" title="点击切换回 5h 滚动模型配额视图">' +
+            '<div class="pool-weekly-summary">' +
+              '<span>本周综合余量 <strong>' + weeklyInfo.remainingPct + '%</strong> · ' + esc(weeklyInfo.resetText || 'READY') + '</span>' +
+              '<span><strong>' + (weeklyInfo.calls7d || 0) + '</strong> 次 · <strong>' + formatCompactNum(weeklyInfo.usedTokens7d || 0) + '</strong> tok</span>' +
+            '</div>' +
+          '</div>')
+        : ('<div class="pool-weekly-foot" data-pool-win="7d" title="近 7 天累计 ' + (weeklyInfo.calls7d || 0) + ' 次请求 · ' + formatCompactNum(weeklyInfo.usedTokens7d || 0) + ' tok（点击查看各模型池周额度明细）">' +
+            '<div class="pool-head">' +
+              '<span class="pool-name"><span style="color:#A78BFA;">◇</span><span>本周额度 (7d)</span><span class="pool-weekly-hint">明细 ›</span></span>' +
+              '<span class="pool-meta"><strong>' + weeklyInfo.remainingPct + '%</strong><span class="pool-reset">· ' + esc(weeklyInfo.resetText || 'READY') + '</span></span>' +
+            '</div>' +
+            '<div class="pool-track pool-track-thin"><div class="pool-fill" style="width:' + weeklyInfo.remainingPct + '%;background:linear-gradient(90deg,#9D7BF7,#58C4DC);color:#9D7BF7;"></div></div>' +
+          '</div>');
 
       rightHtml =
         '<div class="holo-box">' +
@@ -3983,8 +4076,17 @@ export function buildRuntimeScript(initialConfig = {}) {
           '</div>' +
         '</div>' +
         '<div class="holo-box">' +
-          '<div class="holo-row"><span style="font-weight:600;">5h 模型配额池</span><button type="button" class="mini-act-btn" data-holo-act="official-usage">官方用量 ↗</button></div>' +
-          '<div class="pool-list">' + poolsHtml + '</div>' +
+          '<div class="holo-row">' +
+            '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+              '<span style="font-weight:600;">模型配额池</span>' +
+              '<span class="pool-seg">' +
+                '<button type="button" class="pool-seg-btn' + (!isWeeklyView ? ' active' : '') + '" data-pool-win="5h">5h</button>' +
+                '<button type="button" class="pool-seg-btn' + (isWeeklyView ? ' active' : '') + '" data-pool-win="7d">周 7d</button>' +
+              '</span>' +
+            '</span>' +
+            '<button type="button" class="mini-act-btn" data-holo-act="official-usage">官方用量 ↗</button>' +
+          '</div>' +
+          '<div class="pool-list">' + poolsHtml + weeklyFooterHtml + '</div>' +
         '</div>';
     }
 
@@ -4192,7 +4294,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.9.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v3.9.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -4256,7 +4358,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v3.9.1</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v3.9.2</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -4343,7 +4445,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.1</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.2</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -4390,7 +4492,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.1')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.2')));
       }
     });
   }
@@ -4417,7 +4519,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.1</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.2</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -4848,7 +4950,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.9.1',
+    version: '3.9.2',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -4993,7 +5095,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.9.1',
+    version: '3.9.2',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
