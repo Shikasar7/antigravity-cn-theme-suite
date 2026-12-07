@@ -15,6 +15,7 @@ import {
   collectTelemetry,
   cleanScratchCache,
   getDefaultBrainDir,
+  inspectContextBreakdown,
 } from './telemetry-collector.mjs';
 import {
   checkForUpdates,
@@ -22,6 +23,22 @@ import {
   readLocalVersion,
   DEFAULT_UPDATE_REPO,
 } from './updater.mjs';
+import {
+  searchTranscripts,
+  handlePromptVaultOp,
+} from './search-indexer.mjs';
+import {
+  exportSessionMarkdown,
+} from './session-exporter.mjs';
+import {
+  getGitStatusAndDiff,
+  handleGitSnapshot,
+} from './git-inspector.mjs';
+import {
+  getSessionTree,
+  updateSessionTree,
+  readSubsessionFeed,
+} from './session-tree.mjs';
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_INLINE_ASSET_BYTES = 2 * 1024 * 1024;
@@ -458,6 +475,95 @@ export async function handleNativeBridgeAction(payload, context = {}) {
   if (action === 'get-boss-key-status') {
     const st = typeof context.getBossKeyStatus === 'function' ? context.getBossKeyStatus() : { supported: false, active: false };
     return Object.assign({ ok: true }, st);
+  }
+
+  if (action === 'notify-attention') {
+    if (payload.flashTaskbar !== false && typeof context.flashBossWindow === 'function') {
+      const r = await context.flashBossWindow();
+      return {
+        ok: true,
+        flashed: Boolean(r?.flashed),
+        hiddenState: Boolean(r?.hidden),
+      };
+    }
+    return { ok: true, flashed: false, hiddenState: false };
+  }
+
+  if (action === 'wake-window') {
+    if (typeof context.showBossWindow === 'function') {
+      const r = await context.showBossWindow();
+      return { ok: true, shown: Boolean(r?.shown) };
+    }
+    return { ok: false, error: '当前环境未启用窗口唤醒服务' };
+  }
+
+  if (action === 'search-transcripts') {
+    return searchTranscripts({
+      query: payload.query,
+      limit: payload.limit,
+      scope: payload.scope,
+    });
+  }
+
+  if (action === 'prompts-crud') {
+    return handlePromptVaultOp({
+      op: payload.op,
+      item: payload.item,
+    });
+  }
+
+  if (action === 'inspect-context') {
+    return inspectContextBreakdown({
+      conversationId: payload.conversationId || '',
+    });
+  }
+
+  if (action === 'export-session') {
+    return exportSessionMarkdown({
+      conversationId: payload.conversationId || '',
+      mode: payload.mode || 'clean',
+      redactPaths: payload.redactPaths !== false,
+      saveToFile: Boolean(payload.saveToFile),
+    });
+  }
+
+  if (action === 'git-status-diff') {
+    return getGitStatusAndDiff({
+      cwd: payload.cwd || '',
+      file: payload.file || '',
+    });
+  }
+
+  if (action === 'git-snapshot') {
+    return handleGitSnapshot({
+      cwd: payload.cwd || '',
+      op: payload.op || 'list',
+      sha: payload.sha || '',
+      files: Array.isArray(payload.files) ? payload.files : [],
+      label: payload.label || '',
+    });
+  }
+
+  if (action === 'get-session-tree') {
+    return getSessionTree({
+      activeConvId: payload.activeConvId || '',
+    });
+  }
+
+  if (action === 'update-session-tree') {
+    return updateSessionTree({
+      op: payload.op || '',
+      convId: payload.convId || '',
+      parentId: payload.parentId || '',
+      alias: payload.alias || '',
+    });
+  }
+
+  if (action === 'read-subsession-feed') {
+    return readSubsessionFeed({
+      conversationId: payload.conversationId || '',
+      limit: payload.limit,
+    });
   }
 
   return { ok: false, error: `不支持的操作: ${action}` };

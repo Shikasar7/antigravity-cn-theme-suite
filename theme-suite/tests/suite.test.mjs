@@ -29,9 +29,38 @@ import {
   normalizeLocalPath,
   bundleLocalHtmlForPreview,
   openExplorerInForeground,
+  handleNativeBridgeAction,
 } from '../src/native-bridge.mjs';
 import { buildOpticalPageCss, getOpticalShadowCss } from '../src/optical-module.mjs';
-import { collectTelemetry, cleanScratchCache, computeAdventureRank, computeAdventureBadges } from '../src/telemetry-collector.mjs';
+import {
+  collectTelemetry,
+  cleanScratchCache,
+  computeAdventureRank,
+  computeAdventureBadges,
+  inspectContextBreakdown,
+} from '../src/telemetry-collector.mjs';
+import {
+  searchTranscripts,
+  handlePromptVaultOp,
+  containsPotentialSecret,
+} from '../src/search-indexer.mjs';
+import {
+  redactSensitiveText,
+  exportSessionMarkdown,
+} from '../src/session-exporter.mjs';
+import {
+  getGitStatusAndDiff,
+  handleGitSnapshot,
+} from '../src/git-inspector.mjs';
+import {
+  getSessionTree,
+  updateSessionTree,
+  readSubsessionFeed,
+} from '../src/session-tree.mjs';
+import {
+  buildSidebarTreePageCss,
+} from '../src/optical-module.mjs';
+import { spawnSync } from 'node:child_process';
 import {
   compareSemver,
   parseChecksumsText,
@@ -713,4 +742,798 @@ test('全局瞬隐热键解析与 CDP 浏览器级 Target.setDiscoverTargets 毫
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('F3 跨会话增量全文检索与 Prompt 模板/历史库（含密钥拦截与增量更新）', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-search-test-'));
+  try {
+    const brainDir = path.join(tmpRoot, 'brain');
+    const cachePath = path.join(tmpRoot, 'cache', 'search-index.json');
+    const vaultPath = path.join(tmpRoot, 'prompt-vault.json');
+
+    const convA = 'conv-alpha-0001';
+    const convB = 'conv-beta-0002';
+    const logsA = path.join(brainDir, convA, '.system_generated', 'logs');
+    const logsB = path.join(brainDir, convB, '.system_generated', 'logs');
+    fs.mkdirSync(logsA, { recursive: true });
+    fs.mkdirSync(logsB, { recursive: true });
+
+    const now = Date.now();
+    const linesA = [
+      JSON.stringify({ type: 'SYSTEM_MESSAGE', created_at: new Date(now - 60000).toISOString(), content: 'Active Workspaces:\n- C:\\Projects\\AlphaWorkspace' }),
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 50000).toISOString(), content: '请帮我排查 ShadowDOM 样式隔离问题' }),
+      JSON.stringify({ type: 'GENERIC', created_at: new Date(now - 45000).toISOString(), content: 'RAW_STDOUT_NOISE_ONLY_IN_GENERIC ' + 'z'.repeat(2000) }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(now - 40000).toISOString(),
+        content: '已经定位到 optical-module.mjs 的层叠规则冲突。',
+        tool_calls: [{ name: 'read_file', args: { Path: 'C:\\Projects\\AlphaWorkspace\\optical-module.mjs' } }],
+      }),
+    ];
+    const linesB = [
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 20000).toISOString(), content: '实现 Git 悬空快照回退保护机制' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', created_at: new Date(now - 10000).toISOString(), content: '使用 git stash create 生成无污染悬空对象。' }),
+    ];
+    const fileA = path.join(logsA, 'transcript.jsonl');
+    const fileB = path.join(logsB, 'transcript.jsonl');
+    fs.writeFileSync(fileA, linesA.join('\n') + '\n', 'utf8');
+    fs.writeFileSync(fileB, linesB.join('\n') + '\n', 'utf8');
+    const olderDate = new Date(now - 40000);
+    const newerDate = new Date(now - 10000);
+    fs.utimesSync(fileA, olderDate, olderDate);
+    fs.utimesSync(fileB, newerDate, newerDate);
+
+    // 空查询按活跃时间降序返回最近会话
+    const recentRes = searchTranscripts({ query: '', limit: 10, brainDir, cachePath });
+    assert.equal(recentRes.ok, true);
+    assert.equal(recentRes.indexedSessions, 2);
+    assert.equal(recentRes.hits.length, 2);
+    assert.equal(recentRes.hits[0].convId, convB);
+
+    // 多词 AND 检索 + 高亮偏移校验
+    const hitRes = searchTranscripts({ query: 'ShadowDOM 隔离', limit: 10, brainDir, cachePath });
+    assert.equal(hitRes.ok, true);
+    assert.equal(hitRes.hits.length, 1);
+    assert.equal(hitRes.hits[0].convId, convA);
+    assert.equal(hitRes.hits[0].workspace, 'AlphaWorkspace');
+    assert.ok(hitRes.hits[0].matchEnd > hitRes.hits[0].matchStart);
+
+    // 应跳过 GENERIC 冗长 stdout，不污染索引
+    const noiseRes = searchTranscripts({ query: 'RAW_STDOUT_NOISE_ONLY_IN_GENERIC', limit: 10, brainDir, cachePath });
+    assert.equal(noiseRes.hits.length, 0);
+
+    // 追加写入新事件后增量更新生效
+    const extraLine = JSON.stringify({
+      type: 'USER_INPUT',
+      created_at: new Date(now - 1000).toISOString(),
+      content: '追加一条 INCREMENTAL_MARKER_XYZ 检索验证',
+    });
+    fs.appendFileSync(path.join(logsA, 'transcript.jsonl'), extraLine + '\n', 'utf8');
+    const incRes = searchTranscripts({ query: 'INCREMENTAL_MARKER_XYZ', limit: 10, brainDir, cachePath });
+    assert.equal(incRes.hits.length, 1);
+    assert.equal(incRes.hits[0].convId, convA);
+
+    // Prompt 库敏感词检测与 CRUD
+    assert.equal(containsPotentialSecret('normal refactoring request'), false);
+    assert.equal(containsPotentialSecret('token is sk-proj-1234567890abcdef123456'), true);
+    assert.equal(containsPotentialSecret('ghp_1234567890abcdef1234567890'), true);
+    assert.equal(containsPotentialSecret('AIzaSyA1234567890abcdef123456'), true);
+    assert.equal(containsPotentialSecret('Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.test'), true);
+
+    // 长度 < 12 字符忽略
+    const shortRec = handlePromptVaultOp({ op: 'record-history', item: { text: '太短了' }, vaultPath });
+    assert.equal(shortRec.ok, true);
+    assert.equal(shortRec.history.length, 0);
+
+    // 含疑似密钥串拦截
+    const secretRec = handlePromptVaultOp({
+      op: 'record-history',
+      item: { text: '请帮我验证这个密钥 sk-live-1234567890abcdef123456 是否有效' },
+      vaultPath,
+    });
+    assert.equal(secretRec.ok, true);
+    assert.equal(secretRec.skippedSecret, true);
+    assert.equal(secretRec.history.length, 0);
+
+    // 正常记录与去重计数
+    const h1 = handlePromptVaultOp({ op: 'record-history', item: { text: '请对当前模块执行完整的边界条件审查并补充单元测试' }, vaultPath });
+    assert.equal(h1.history.length, 1);
+    const h2 = handlePromptVaultOp({ op: 'record-history', item: { text: '请对当前模块执行完整的边界条件审查并补充单元测试' }, vaultPath });
+    assert.equal(h2.history.length, 1);
+    assert.equal(h2.history[0].useCount, 2);
+
+    // 模板新建、置顶切换与删除
+    const saved = handlePromptVaultOp({
+      op: 'save-template',
+      item: { title: '代码审查', text: '日期 {{date}}，请审查以下变更：{{clipboard}}', pinned: false },
+      vaultPath,
+    });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.templates.length, 1);
+    const tplId = saved.templates[0].id;
+
+    const pinned = handlePromptVaultOp({ op: 'toggle-pin', item: { id: tplId, bucket: 'templates' }, vaultPath });
+    assert.equal(pinned.templates[0].pinned, true);
+
+    const deleted = handlePromptVaultOp({ op: 'delete', item: { id: tplId, bucket: 'templates' }, vaultPath });
+    assert.equal(deleted.templates.length, 0);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('F4 /context 上下文大户透视：四维归一化合计 100%、Top 5 排序与 CHECKPOINT 压缩基线重置', () => {
+  const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ctx-breakdown-test-'));
+  try {
+    const convId = 'conv-ctx-0001';
+    const logsDir = path.join(tmpBrain, convId, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+
+    const now = Date.now();
+    const lines = [
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 50000).toISOString(), content: '请读取大文件并分析性能瓶颈' }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(now - 45000).toISOString(),
+        model: 'gemini-4-neon-xhigh',
+        input_tokens: 18000,
+        cache_read_tokens: 0,
+        output_tokens: 500,
+        content: '正在读取核心文件。',
+        tool_calls: [{ name: 'read_file', args: { Path: 'C:\\Demo\\big-module.mjs' } }],
+      }),
+      JSON.stringify({ type: 'GENERIC', created_at: new Date(now - 42000).toISOString(), content: 'line_data\n'.repeat(6000) }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(now - 35000).toISOString(),
+        model: 'gemini-4-neon-xhigh',
+        input_tokens: 12000,
+        cache_read_tokens: 140000,
+        output_tokens: 1200,
+        content: '已经完成性能分析报告。',
+      }),
+    ];
+    fs.writeFileSync(path.join(logsDir, 'transcript.jsonl'), lines.join('\n') + '\n', 'utf8');
+
+    const res = inspectContextBreakdown({ conversationId: convId, brainDir: tmpBrain });
+    assert.equal(res.ok, true);
+    assert.equal(res.totalTokens, 153200);
+    assert.equal(res.categories.length, 4);
+    const pctSum = res.categories.reduce((s, c) => s + c.pct, 0);
+    assert.equal(pctSum, 100, '四维分类百分比之和必须精确等于 100');
+    assert.ok(res.topConsumers.length >= 1 && res.topConsumers.length <= 5);
+    assert.equal(res.topConsumers[0].type, 'tools');
+    assert.match(res.topConsumers[0].label, /read_file/);
+    assert.equal(res.recommendCompact, true, '工具负载占比超过 45% 应建议 /compact');
+
+    // 追加 CHECKPOINT 后再次检验应重置为压缩后基线
+    const cpLine = JSON.stringify({
+      type: 'CHECKPOINT',
+      status: 'DONE',
+      created_at: new Date(now - 10000).toISOString(),
+      input_tokens: 2000,
+      cache_read_tokens: 150000,
+      output_tokens: 3000,
+      content: '# Compaction Summary',
+    });
+    fs.appendFileSync(path.join(logsDir, 'transcript.jsonl'), cpLine + '\n', 'utf8');
+    const resAfterCp = inspectContextBreakdown({ conversationId: convId, brainDir: tmpBrain });
+    assert.equal(resAfterCp.hasCompacted, true);
+    assert.equal(resAfterCp.categories.reduce((s, c) => s + c.pct, 0), 100);
+    assert.ok(resAfterCp.totalTokens < res.totalTokens);
+  } finally {
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+});
+
+test('F5 /export 脱敏导出与新会话交接摘要：三模式输出、强制隐私脱敏与落盘保存', () => {
+  const fakeHome = path.join(os.tmpdir(), 'DemoPrivateHomeUser');
+  const rawSecretSample = [
+    `路径1: ${os.homedir()}\\Desktop\\secret.txt`,
+    `路径2: ${fakeHome}/project/app.mjs`,
+    'GH: ghp_1234567890abcdef1234567890',
+    'API: sk-ant-abcdef1234567890abcdef',
+    'Google: AIzaSyTest1234567890abcdef1234',
+    'Header: Bearer abcdef1234567890.payload.sig',
+    'x-antigravity-csrf-token: secret-csrf-val',
+  ].join('\n');
+
+  const redacted = redactSensitiveText(rawSecretSample, { extraHomeDir: fakeHome });
+  assert.equal(redacted.includes(os.homedir()), false, '不得残留本机真实 homedir');
+  assert.equal(redacted.includes(fakeHome), false);
+  assert.equal(redacted.includes('ghp_1234567890'), false);
+  assert.equal(redacted.includes('sk-ant-abcdef'), false);
+  assert.equal(redacted.includes('AIzaSyTest'), false);
+  assert.equal(redacted.includes('secret-csrf-val'), false);
+  assert.match(redacted, /\[REDACTED_GH_TOKEN\]/);
+  assert.match(redacted, /\[REDACTED_API_KEY\]/);
+  assert.match(redacted, /\[REDACTED_GOOGLE_KEY\]/);
+  assert.match(redacted, /\[REDACTED_TOKEN\]/);
+  assert.match(redacted, /\[REDACTED_CSRF_TOKEN\]/);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-export-test-'));
+  try {
+    const brainDir = path.join(tmpRoot, 'brain');
+    const outDir = path.join(tmpRoot, 'exports');
+    const convId = 'conv-export-0001';
+    const logsDir = path.join(brainDir, convId, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+
+    const now = Date.now();
+    const lines = [
+      JSON.stringify({ type: 'SYSTEM_MESSAGE', created_at: new Date(now - 30000).toISOString(), content: `Active Workspaces:\n- ${os.homedir()}\\Work\\DemoRepo` }),
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 25000).toISOString(), content: `请检查 ${os.homedir()}\\Work\\DemoRepo\\index.mjs 并修复问题，勿泄露 ghp_1234567890abcdef1234567890` }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(now - 20000).toISOString(),
+        model: 'gemini-4-neon-xhigh',
+        input_tokens: 5000,
+        cache_read_tokens: 15000,
+        output_tokens: 400,
+        content: '已完成 index.mjs 的空指针修复。',
+        tool_calls: [{ name: 'edit_file', args: { Path: `${os.homedir()}\\Work\\DemoRepo\\index.mjs` } }],
+      }),
+      JSON.stringify({ type: 'GENERIC', created_at: new Date(now - 18000).toISOString(), content: 'Edited 1 file successfully.' }),
+    ];
+    fs.writeFileSync(path.join(logsDir, 'transcript.jsonl'), lines.join('\n') + '\n', 'utf8');
+
+    const cleanRes = exportSessionMarkdown({ conversationId: convId, mode: 'clean', redactPaths: true, brainDir });
+    assert.equal(cleanRes.ok, true);
+    assert.match(cleanRes.markdown, /精简版/);
+    assert.equal(cleanRes.markdown.includes(os.homedir()), false);
+    assert.equal(cleanRes.markdown.includes('ghp_1234567890'), false);
+
+    const fullRes = exportSessionMarkdown({ conversationId: convId, mode: 'full', redactPaths: true, brainDir });
+    assert.equal(fullRes.ok, true);
+    assert.match(fullRes.markdown, /<details>/);
+    assert.match(fullRes.markdown, /工具步骤/);
+
+    const handoffRes = exportSessionMarkdown({
+      conversationId: convId,
+      mode: 'handoff',
+      redactPaths: true,
+      saveToFile: true,
+      saveDir: outDir,
+      brainDir,
+    });
+    assert.equal(handoffRes.ok, true);
+    assert.match(handoffRes.markdown, /新会话交接摘要/);
+    assert.match(handoffRes.markdown, /高频提及 \/ 修改文件/);
+    assert.ok(handoffRes.savedPath && fs.existsSync(handoffRes.savedPath));
+    assert.equal(handoffRes.markdown.includes(os.homedir()), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('F6 Git 改动审查与悬空快照回退：零历史污染、路径穿越拦截与保险快照撤销回退', () => {
+  const gitCheck = spawnSync('git', ['--version'], { shell: false, encoding: 'utf8' });
+  if (gitCheck.error || gitCheck.status !== 0) {
+    return;
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-git-test-'));
+  try {
+    const repoDir = path.join(tmpRoot, 'repo');
+    const snapDir = path.join(tmpRoot, 'snapshots');
+    fs.mkdirSync(repoDir, { recursive: true });
+
+    const runG = (args) => spawnSync('git', args, { cwd: repoDir, shell: false, encoding: 'utf8' });
+    assert.equal(runG(['init']).status, 0);
+    runG(['config', 'user.email', 'demo@example.com']);
+    runG(['config', 'user.name', 'DemoUser']);
+
+    const appFile = path.join(repoDir, 'app.js');
+    fs.writeFileSync(appFile, 'const v = 1;\nconsole.log(v);\n', 'utf8');
+    assert.equal(runG(['add', 'app.js']).status, 0);
+    assert.equal(runG(['commit', '-m', 'init']).status, 0);
+
+    // 制造工作区改动与未跟踪文件
+    fs.writeFileSync(appFile, 'const v = 2;\nconsole.log(v);\nconsole.log("extra");\n', 'utf8');
+    fs.writeFileSync(path.join(repoDir, 'notes.txt'), 'hello\nworld\n', 'utf8');
+
+    const statusDiff = getGitStatusAndDiff({ cwd: repoDir, file: 'app.js' });
+    assert.equal(statusDiff.ok, true);
+    assert.equal(statusDiff.isRepo, true);
+    assert.ok(statusDiff.branch.length > 0);
+    const appStat = statusDiff.files.find((f) => f.path === 'app.js');
+    assert.ok(appStat && appStat.additions >= 2 && appStat.deletions >= 1);
+    assert.match(statusDiff.patch, /\+const v = 2;/);
+
+    // 路径穿越必须拦截
+    const traversalDiff = getGitStatusAndDiff({ cwd: repoDir, file: '../outside.txt' });
+    assert.equal(traversalDiff.ok, false);
+
+    // 记录创建快照前的 status / log / stash list，验证零污染
+    const statusBefore = runG(['status', '--porcelain=v1']).stdout;
+    const headBefore = runG(['rev-parse', 'HEAD']).stdout.trim();
+    const stashBefore = runG(['stash', 'list']).stdout;
+
+    const created = handleGitSnapshot({ cwd: repoDir, op: 'create', label: '重构前快照', snapshotsDir: snapDir });
+    assert.equal(created.ok, true);
+    assert.ok(created.snapshot && /^[0-9a-f]{7,40}$/i.test(created.snapshot.sha));
+    assert.equal(runG(['status', '--porcelain=v1']).stdout, statusBefore);
+    assert.equal(runG(['rev-parse', 'HEAD']).stdout.trim(), headBefore);
+    assert.equal(runG(['stash', 'list']).stdout, stashBefore);
+
+    // 再次改坏文件后执行单文件回退，验证精确还原且返回 backupSha
+    fs.writeFileSync(appFile, 'const broken = true;\n', 'utf8');
+    const badRestore = handleGitSnapshot({
+      cwd: repoDir,
+      op: 'restore',
+      sha: created.snapshot.sha,
+      files: ['../escape.js'],
+      snapshotsDir: snapDir,
+    });
+    assert.equal(badRestore.ok, false);
+
+    const restored = handleGitSnapshot({
+      cwd: repoDir,
+      op: 'restore',
+      sha: created.snapshot.sha,
+      files: ['app.js'],
+      snapshotsDir: snapDir,
+    });
+    assert.equal(restored.ok, true);
+    assert.ok(restored.backupSha);
+    assert.match(fs.readFileSync(appFile, 'utf8'), /const v = 2;/);
+
+    // 用自动保险快照撤销本次回退，恢复刚才的修改
+    const undone = handleGitSnapshot({
+      cwd: repoDir,
+      op: 'restore',
+      sha: restored.backupSha,
+      files: ['app.js'],
+      snapshotsDir: snapDir,
+    });
+    assert.equal(undone.ok, true);
+    assert.match(fs.readFileSync(appFile, 'utf8'), /const broken = true;/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('v4.0 原生桥接 8 个新动作路由与前端运行时静态红线校验', async () => {
+  // 1. native-bridge 新动作路由验证
+  let flashedCalled = false;
+  let shownCalled = false;
+  const attRes = await handleNativeBridgeAction(
+    { action: 'notify-attention', kind: 'completed', flashTaskbar: true },
+    { flashBossWindow: async () => { flashedCalled = true; return { flashed: true, hidden: false }; } },
+  );
+  assert.equal(attRes.ok, true);
+  assert.equal(attRes.flashed, true);
+  assert.equal(flashedCalled, true);
+
+  const wakeRes = await handleNativeBridgeAction(
+    { action: 'wake-window' },
+    { showBossWindow: async () => { shownCalled = true; return { shown: true }; } },
+  );
+  assert.equal(wakeRes.ok, true);
+  assert.equal(wakeRes.shown, true);
+  assert.equal(shownCalled, true);
+
+  const tmpNonRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-nonrepo-'));
+  try {
+    const gitNonRepo = await handleNativeBridgeAction({ action: 'git-status-diff', cwd: tmpNonRepo });
+    assert.equal(gitNonRepo.ok, true);
+    assert.equal(gitNonRepo.isRepo, false);
+
+    const snapNonRepo = await handleNativeBridgeAction({ action: 'git-snapshot', cwd: tmpNonRepo, op: 'list' });
+    assert.equal(snapNonRepo.ok, true);
+    assert.equal(snapNonRepo.isRepo, false);
+  } finally {
+    fs.rmSync(tmpNonRepo, { recursive: true, force: true });
+  }
+
+  const badAct = await handleNativeBridgeAction({ action: 'unknown-v4-op' });
+  assert.equal(badAct.ok, false);
+
+  // 2. runtime-bundle & optical-module v4.0 语法、功能与红线静态断言
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc), 'v4.0 运行时脚本必须语法合法');
+
+  // F1/F3 命令面板、键盘微操与 Prompt 自动采集
+  assert.match(runtimeSrc, /openCommandPalette/);
+  assert.match(runtimeSrc, /PINYIN_INITIALS/);
+  assert.match(runtimeSrc, /e\.code === 'KeyK'/);
+  assert.match(runtimeSrc, /e\.code === 'BracketLeft'/);
+  assert.match(runtimeSrc, /e\.code === 'BracketRight'/);
+  assert.match(runtimeSrc, /toggleAllThinkingBlocks/);
+  assert.match(runtimeSrc, /copyLastAssistantReply/);
+  assert.match(runtimeSrc, /copyLastCodeBlock/);
+  assert.match(runtimeSrc, /insertPromptIntoComposer/);
+  assert.match(runtimeSrc, /captureComposerPromptHistory/);
+  assert.match(runtimeSrc, /search-transcripts/);
+  assert.match(runtimeSrc, /prompts-crud/);
+  assert.match(runtimeSrc, /getActiveChatViewport/);
+
+  // F2 智能后台提醒与三通道唤醒
+  assert.match(runtimeSrc, /attentionEnabled/);
+  assert.match(runtimeSrc, /attentionMinSec/);
+  assert.match(runtimeSrc, /WAITING_APPROVAL/);
+  assert.match(runtimeSrc, /playAttentionChime/);
+  assert.match(runtimeSrc, /notify-attention/);
+  assert.match(runtimeSrc, /wake-window/);
+
+  // F4 / F5 / F6
+  assert.match(runtimeSrc, /inspect-context/);
+  assert.match(runtimeSrc, /data-holo-tab="breakdown"/);
+  assert.match(runtimeSrc, /Top 5 上下文吞噬源/);
+  assert.match(runtimeSrc, /export-session/);
+  assert.match(runtimeSrc, /openExportModal/);
+  assert.match(runtimeSrc, /git-status-diff/);
+  assert.match(runtimeSrc, /git-snapshot/);
+  assert.match(runtimeSrc, /openGitDrawer/);
+  assert.match(runtimeSrc, /撤销本次回退/);
+
+  // XSS 转义、性能与零 Emoji 红线
+  assert.match(runtimeSrc, /function escHtml\(/);
+  assert.doesNotMatch(runtimeSrc, /document\.body\.innerText/);
+  assert.doesNotMatch(runtimeSrc, /[\u{1F300}-\u{1FAFF}]/u, '运行时 UI 严禁包含任何 Emoji');
+
+  const shadowCss = getOpticalShadowCss();
+  assert.doesNotMatch(shadowCss, /[\u{1F300}-\u{1FAFF}]/u, 'Shadow CSS 严禁包含任何 Emoji');
+  assert.match(shadowCss, /\.cmdp-modal/);
+  assert.match(shadowCss, /\.export-modal/);
+  assert.match(shadowCss, /\.git-drawer/);
+  // 确保滚动列表子项均未施加 backdrop-filter
+  const forbiddenItemBlocks = ['.cmdp-item', '.cmdp-hit-card', '.ctx-top-item', '.git-file-item', '.git-diff-line', '.git-snap-card'];
+  for (const cls of forbiddenItemBlocks) {
+    const idx = shadowCss.indexOf(cls + ' {');
+    assert.ok(idx >= 0, `缺少样式块 ${cls}`);
+    const endIdx = shadowCss.indexOf('}', idx);
+    const block = shadowCss.slice(idx, endIdx);
+    assert.doesNotMatch(block, /backdrop-filter/, `滚动列表子项 ${cls} 严禁施加 backdrop-filter`);
+  }
+});
+
+test('F7 官方用量被动校准与 7d 瓶颈池口径修复（无跨池分母摊薄 + % left 汉化）', () => {
+  const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-f7-quota-'));
+  try {
+    const cid = 'conv-f7-bottleneck-001';
+    const logDir = path.join(tmpBrain, cid, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const nowIso = new Date().toISOString();
+    // weightedTokens = 9M + 0 + 3*1M = 12M (25% of 48M weeklySoftTokenBudget -> 75% left)
+    const ev = {
+      type: 'PLANNER_RESPONSE',
+      created_at: nowIso,
+      model: 'gemini-4-neon-high',
+      input_tokens: 9_000_000,
+      cache_read_tokens: 0,
+      output_tokens: 1_000_000,
+    };
+    fs.writeFileSync(path.join(logDir, 'transcript.jsonl'), JSON.stringify(ev) + '\n', 'utf8');
+
+    const tel = collectTelemetry({ brainDir: tmpBrain, conversationId: cid });
+    const gemPool = tel.pools.find((p) => p.id === 'geminiPro');
+    assert.ok(gemPool);
+    assert.equal(gemPool.remainingPct7d, 75, 'Gemini Pro 7d 应准确反映约 75% 余量');
+    assert.equal(tel.weekly.remainingPct, gemPool.remainingPct7d, '底部本周额度(7d)必须严格等于瓶颈池余量，严禁跨池分母摊薄');
+    assert.equal(tel.weekly.bottleneckPoolId, 'geminiPro');
+  } finally {
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+
+  assert.equal(translateUiString('% left'), '% 剩余');
+  assert.equal(translateUiString('83% left'), '剩余 83%');
+
+  const runtimeSrc = buildRuntimeScript();
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /scanOfficialUsagePopover/);
+  assert.match(runtimeSrc, /getCalibratedQuotaView/);
+  assert.match(runtimeSrc, /parseOfficialQuotaText/);
+  assert.match(runtimeSrc, /animate-spin/);
+});
+
+test('F8 左侧栏多级父子会话树：自动发现 Subagent、4 级手动嵌套防环、分屏轨迹流与红线校验', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-f8-tree-'));
+  const brainDir = path.join(tmpDir, 'brain');
+  const treePath = path.join(tmpDir, 'session-tree.json');
+
+  try {
+    const writeConv = (cid, lines) => {
+      const dir = path.join(brainDir, cid, '.system_generated', 'logs');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'transcript.jsonl'), lines.map((o) => JSON.stringify(o)).join('\n') + '\n', 'utf8');
+    };
+
+    const nowIso = new Date().toISOString();
+    writeConv('parent-conv-001', [
+      { type: 'USER_INPUT', created_at: nowIso, content: '主会话：开发核心模块并派发子会话' },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: nowIso,
+        model: 'gemini-4-neon-high',
+        tool_calls: [{ name: 'invoke_subagent', args: { Role: '"Backend Implementer"', TypeName: '"self"' } }],
+      },
+      {
+        type: 'GENERIC',
+        created_at: nowIso,
+        content: 'Created the following subagent:\n{\n  "conversationId": "subagent-conv-001"\n}',
+      },
+      {
+        type: 'SYSTEM_MESSAGE',
+        created_at: nowIso,
+        content: '[Message] sender=subagent-conv-001 content=任务已完成',
+      },
+    ]);
+    writeConv('subagent-conv-001', [
+      { type: 'USER_INPUT', created_at: nowIso, content: '请实现后端模块' },
+      { type: 'PLANNER_RESPONSE', created_at: nowIso, model: 'gemini-4-neon-high', content: '已完成后端模块实现' },
+    ]);
+    writeConv('regular-conv-002', [{ type: 'USER_INPUT', created_at: nowIso, content: '二级普通子会话' }]);
+    writeConv('regular-conv-003', [{ type: 'USER_INPUT', created_at: nowIso, content: '三级普通孙会话' }]);
+    writeConv('regular-conv-004', [{ type: 'USER_INPUT', created_at: nowIso, content: '四级普通曾孙会话' }]);
+    writeConv('regular-conv-005', [{ type: 'USER_INPUT', created_at: nowIso, content: '五级超限会话' }]);
+
+    // 1. 自动发现 Subagent 父子关系与已完成状态
+    const initial = getSessionTree({ activeConvId: 'parent-conv-001', brainDir, treePath });
+    assert.equal(initial.ok, true);
+    assert.equal(initial.totalSubagents, 1);
+    const subNode = initial.nodes.find((n) => n.convId === 'subagent-conv-001');
+    assert.ok(subNode);
+    assert.equal(subNode.isSubagent, true);
+    assert.equal(subNode.parentId, 'parent-conv-001');
+    assert.equal(subNode.role, 'Backend Implementer');
+    assert.equal(subNode.status, 'completed');
+
+    // 2. 手动 4 级嵌套 + 防环检测 + 超深拦截 + 别名与折叠持久化
+    assert.equal(updateSessionTree({ op: 'set-parent', convId: 'regular-conv-002', parentId: 'parent-conv-001', treePath }).ok, true);
+    assert.equal(updateSessionTree({ op: 'set-parent', convId: 'regular-conv-003', parentId: 'regular-conv-002', treePath }).ok, true);
+    assert.equal(updateSessionTree({ op: 'set-parent', convId: 'regular-conv-004', parentId: 'regular-conv-003', treePath }).ok, true);
+
+    const cycleRes = updateSessionTree({ op: 'set-parent', convId: 'parent-conv-001', parentId: 'regular-conv-004', treePath });
+    assert.equal(cycleRes.ok, false, '必须拦截循环嵌套 A -> B -> C -> D -> A');
+
+    const tooDeep = updateSessionTree({ op: 'set-parent', convId: 'regular-conv-005', parentId: 'regular-conv-004', treePath });
+    assert.equal(tooDeep.ok, false, '必须拦截超过 4 级的嵌套');
+
+    const aliasRes = updateSessionTree({ op: 'set-alias', convId: 'regular-conv-002', alias: '设计评审子会话', treePath });
+    assert.equal(aliasRes.ok, true);
+    const colRes = updateSessionTree({ op: 'toggle-collapse', convId: 'parent-conv-001', treePath });
+    assert.equal(colRes.ok, true);
+    assert.equal(colRes.collapsed, true);
+
+    const updated = getSessionTree({ brainDir, treePath });
+    assert.equal(updated.nodes.find((n) => n.convId === 'regular-conv-002')?.title, '设计评审子会话');
+    assert.ok(updated.collapsedIds.includes('parent-conv-001'));
+
+    // 3. 子会话实时分屏轨迹流
+    const feed = readSubsessionFeed({ conversationId: 'subagent-conv-001', brainDir });
+    assert.equal(feed.ok, true);
+    assert.equal(feed.totalTurns, 1);
+    assert.ok(feed.turns.some((t) => t.kind === 'assistant' && t.text.includes('已完成后端模块实现')));
+
+    // 4. 原生桥接新动作路由与静态红线
+    const bridgeBad = await handleNativeBridgeAction({ action: 'read-subsession-feed', conversationId: '../evil' });
+    assert.equal(bridgeBad.ok, false, '非法子会话 ID 应被拦截');
+
+    const runtimeSrc = buildRuntimeScript();
+    assert.doesNotThrow(() => new Function(runtimeSrc));
+    assert.match(runtimeSrc, /syncSidebarTreeUI/);
+    assert.match(runtimeSrc, /openSubsessionFeedDrawer/);
+    assert.match(runtimeSrc, /get-session-tree/);
+    assert.match(runtimeSrc, /update-session-tree/);
+    assert.match(runtimeSrc, /read-subsession-feed/);
+    assert.doesNotMatch(runtimeSrc, /[\u{1F300}-\u{1FAFF}]/u, '运行时严禁包含 Emoji');
+
+    const treeCss = buildSidebarTreePageCss(THEMES.midnight);
+    assert.match(treeCss, /\.agy-stree-overlay/);
+    assert.doesNotMatch(treeCss, /backdrop-filter/, '侧栏会话树行严禁施加 backdrop-filter');
+    const shadowCss = getOpticalShadowCss();
+    for (const cls of ['.subfeed-item', '.stree-pick-item']) {
+      const idx = shadowCss.indexOf(cls + ' {');
+      assert.ok(idx >= 0, `缺少样式块 ${cls}`);
+      const block = shadowCss.slice(idx, shadowCss.indexOf('}', idx));
+      assert.doesNotMatch(block, /backdrop-filter/, `滚动子项 ${cls} 严禁施加 backdrop-filter`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('F8 增强：自动识别新建/承接子会话归入父会话、清洗 <USER_REQUEST> 标签与子智能体默认折叠', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-f8-spawned-'));
+  const brainDir = path.join(tmpDir, 'brain');
+  const annotationsDir = path.join(tmpDir, 'annotations');
+  const treePath = path.join(tmpDir, 'session-tree.json');
+  fs.mkdirSync(annotationsDir, { recursive: true });
+
+  try {
+    const parentUuid = 'bd644478-33df-42fb-bc0a-cbaad3dada70';
+    const childViaApiUuid = '814957b9-94f8-4fb9-8129-4d124aec4d09';
+    const childViaHandoffUuid = '925068ca-1111-4fb9-8129-4d124aec9999';
+    const subUuid = '5b7e4ae7-aace-4271-ba15-b52ac43788a4';
+    const nowIso = new Date().toISOString();
+
+    const writeConv = (cid, lines) => {
+      const dir = path.join(brainDir, cid, '.system_generated', 'logs');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'transcript.jsonl'), lines.map((o) => JSON.stringify(o)).join('\n') + '\n', 'utf8');
+    };
+
+    // 父会话带有 <USER_REQUEST> 包装标签，同时存在 annotations/<id>.pbtxt 官方标题，并通过 CreateConversation 派生子会话
+    fs.writeFileSync(
+      path.join(annotationsDir, `${parentUuid}.pbtxt`),
+      'title:"父级主题开发会话"  archived:true  pinned:false\n',
+      'utf8',
+    );
+    writeConv(parentUuid, [
+      {
+        type: 'USER_INPUT',
+        created_at: nowIso,
+        content: '<USER_REQUEST>\n能帮我做下美化主题吗？\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n2026-12-05\n</ADDITIONAL_METADATA>',
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: nowIso,
+        model: 'gemini-4-neon-high',
+        tool_calls: [{ name: 'run_command', args: { CommandLine: 'curl .../CreateConversation' } }],
+      },
+      {
+        type: 'GENERIC',
+        created_at: nowIso,
+        content: `Command output:\n{\n  "conversation": {\n    "id": "${childViaApiUuid}"\n  }\n}`,
+      },
+    ]);
+
+    writeConv(childViaApiUuid, [
+      {
+        type: 'USER_INPUT',
+        created_at: nowIso,
+        content: `<USER_REQUEST>\n你正在承接前序会话（${parentUuid}）继续开发 v4.0\n</USER_REQUEST>`,
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: nowIso,
+        model: 'gemini-4-carbon-high',
+        tool_calls: [{ name: 'invoke_subagent', args: { Role: '"UI Reviewer"', TypeName: '"self"' } }],
+      },
+      {
+        type: 'GENERIC',
+        created_at: nowIso,
+        content: `Created the following subagent:\n{\n  "conversationId": "${subUuid}"\n}`,
+      },
+    ]);
+
+    writeConv(childViaHandoffUuid, [
+      {
+        type: 'USER_INPUT',
+        created_at: nowIso,
+        content: `<USER_REQUEST>\n# 新会话交接摘要\n- **原会话 ID**: \`${childViaApiUuid}\`\n继续收尾工作\n</USER_REQUEST>`,
+      },
+    ]);
+
+    const tree = getSessionTree({ activeConvId: childViaApiUuid, brainDir, treePath });
+    assert.equal(tree.ok, true);
+    assert.equal(tree.totalChildSessions, 2, '应自动识别 CreateConversation 与 Handoff 派生的两级子会话');
+    assert.equal(tree.totalSubagents, 1);
+    assert.deepEqual(tree.collapsedIds, [], '父子会话默认应处于展开态（collapsedIds 为空）');
+    assert.deepEqual(tree.expandedSubagentIds, [], '子智能体默认应处于折叠态（expandedSubagentIds 为空）');
+
+    const pNode = tree.nodes.find((n) => n.convId === parentUuid);
+    const c1Node = tree.nodes.find((n) => n.convId === childViaApiUuid);
+    const c2Node = tree.nodes.find((n) => n.convId === childViaHandoffUuid);
+    const sNode = tree.nodes.find((n) => n.convId === subUuid);
+
+    assert.equal(pNode.title, '父级主题开发会话', '应优先读取 annotations pbtxt 官方干净标题');
+    assert.doesNotMatch(c1Node.title, /<USER_REQUEST>/, '严禁残留 <USER_REQUEST> 原始标签');
+    assert.equal(c1Node.parentId, parentUuid);
+    assert.equal(c1Node.isChildSession, true);
+    assert.equal(c1Node.isSubagent, false);
+    assert.equal(c2Node.parentId, childViaApiUuid, 'Handoff 孙会话应自动挂在二级子会话下');
+    assert.equal(sNode.parentId, childViaApiUuid);
+    assert.equal(sNode.isSubagent, true);
+
+    // 验证子智能体折叠状态独立切换
+    const subExp = updateSessionTree({ op: 'toggle-subagents', convId: childViaApiUuid, treePath });
+    assert.equal(subExp.ok, true);
+    assert.equal(subExp.expandedSubagents, true);
+    assert.ok(subExp.expandedSubagentIds.includes(childViaApiUuid));
+
+    // 验证用户也可手动将自动识别的子会话移回顶层
+    const detached = updateSessionTree({ op: 'unparent', convId: childViaApiUuid, treePath });
+    assert.equal(detached.ok, true);
+    const treeAfterDetach = getSessionTree({ brainDir, treePath });
+    assert.equal(treeAfterDetach.nodes.find((n) => n.convId === childViaApiUuid)?.parentId, '');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('全面审查修复回归：药水瓶 60fps 周期波浪与裁剪、会话树原生归档/菜单汉化、CDP 注入边界与截断工具负载还原', () => {
+  // 1. 原生对话右键/更多菜单完整汉化
+  assert.equal(translateUiString('Rename'), '重命名');
+  assert.equal(translateUiString('Unpin This Conversation'), '取消置顶此对话');
+  assert.equal(translateUiString('Pin This Conversation'), '置顶此对话');
+  assert.equal(translateUiString('Pin Entire Project'), '置顶整个项目');
+  assert.equal(translateUiString('Mark Unread'), '标为未读');
+  assert.equal(translateUiString('Fork'), '分叉对话');
+  assert.equal(translateUiString('Split'), '拆分对话');
+  assert.equal(translateUiString('Archive'), '归档');
+  assert.equal(translateUiString('Delete'), '删除');
+
+  // 2. CDP 目标过滤安全边界：跳过 webview、plugin:// 与用户本地前端调试页
+  assert.equal(isInjectablePageTarget({ type: 'webview', url: 'http://localhost:3000/' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'plugin://ui-panel/index.html', title: 'Plugin' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'http://localhost:5173/', title: 'Vite + React' }), false);
+  assert.equal(isInjectablePageTarget({ type: 'page', url: 'https://127.0.0.1:54123/c/conv-001', title: 'Antigravity' }), true);
+
+  // 3. 冒险徽章数据源严格零 Emoji
+  const badges = computeAdventureBadges({ overallCacheHitPct: 95, streakDays: 7, totalCompacts: 2, lateNightSteps: 10, sessions: 20, totalNewTokens: 2_000_000 });
+  for (const b of badges) {
+    assert.doesNotMatch(b.icon, /[\u{1F300}-\u{1FAFF}]/u, `徽章 ${b.id} 数据源严禁包含 Emoji`);
+  }
+
+  // 4. 紧凑日志中被截断的 GENERIC 大工具输出应通过相邻 PLANNER_RESPONSE 增量还原真实负载，且提供压缩后 domTurnIndex
+  const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-trunc-ctx-'));
+  try {
+    const cid = 'conv-trunc-001';
+    const logDir = path.join(tmpBrain, cid, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const t0 = Date.now() - 60000;
+    const events = [
+      { type: 'USER_INPUT', created_at: new Date(t0).toISOString(), content: '压缩前历史提问 1' },
+      { type: 'USER_INPUT', created_at: new Date(t0 + 1000).toISOString(), content: '压缩前历史提问 2' },
+      { type: 'CHECKPOINT', status: 'DONE', created_at: new Date(t0 + 2000).toISOString(), input_tokens: 2000, cache_read_tokens: 40000, output_tokens: 1500, content: 'Summary' },
+      { type: 'USER_INPUT', created_at: new Date(t0 + 3000).toISOString(), content: '<USER_REQUEST>\n读取超大源码文件\n</USER_REQUEST>' },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 4000).toISOString(),
+        model: 'gemini-4-neon-high',
+        input_tokens: 16000,
+        cache_read_tokens: 4000,
+        output_tokens: 800,
+        content: '',
+        thinking: 'long internal thinking '.repeat(120),
+        tool_calls: [{ name: 'read_file', args: { Path: 'd:\\Repo\\src\\runtime-bundle.mjs' } }],
+      },
+      {
+        type: 'GENERIC',
+        created_at: new Date(t0 + 5000).toISOString(),
+        content: 'Showing lines 1-800...\n<truncated 42000 bytes>',
+        truncated_fields: ['generic.content'],
+      },
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(t0 + 6000).toISOString(),
+        model: 'gemini-4-neon-high',
+        input_tokens: 5000,
+        cache_read_tokens: 82000,
+        output_tokens: 400,
+        content: '已完成源码审查。',
+      },
+    ];
+    fs.writeFileSync(path.join(logDir, 'transcript.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+    const bd = inspectContextBreakdown({ conversationId: cid, brainDir: tmpBrain });
+    assert.equal(bd.ok, true);
+    const toolsCat = bd.categories.find((c) => c.id === 'tools');
+    assert.ok(toolsCat && toolsCat.pct >= 60, `截断工具大输出应被准确还原为主导负载，实际 toolsPct=${toolsCat?.pct}`);
+    assert.equal(bd.topConsumers[0].type, 'tools');
+    assert.equal(bd.topConsumers[0].turnIndex, 3, '完整轮次号应为 #T3');
+    assert.equal(bd.topConsumers[0].domTurnIndex, 1, '压缩后可见 DOM 定位轮次应为第 1 条气泡');
+    const userConsumer = bd.topConsumers.find((c) => c.type === 'user');
+    if (userConsumer) {
+      assert.doesNotMatch(userConsumer.summary, /<USER_REQUEST>/);
+    }
+  } finally {
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+
+  // 5. 药水瓶 60fps 独立波长动画、持久骨架、会话树原生归档/Kebab 桥接与 Git 行号静态校验
+  const shadowCss = getOpticalShadowCss();
+  assert.match(shadowCss, /@keyframes agyTubeWaveSlide/);
+  assert.match(shadowCss, /translate3d\(-34px,\s*0,\s*0\)/);
+  assert.match(shadowCss, /\.holo-liquid-group/);
+  assert.match(shadowCss, /\.git-diff-ln/);
+
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /ensureVialCardDom/);
+  assert.match(runtimeSrc, /agyTubeLiquidClip/);
+  assert.match(runtimeSrc, /triggerTreeRowNativeArchive/);
+  assert.match(runtimeSrc, /triggerTreeRowNativeMenu/);
+  assert.match(runtimeSrc, /closeFloatingOverlays/);
 });

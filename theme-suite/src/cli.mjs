@@ -338,6 +338,8 @@ async function cmdWatch(cfg, replaceExisting = false) {
     },
     updateBossKey: (opts) => bossKeyCtrl.update(opts),
     hideBossWindow: () => bossKeyCtrl.hide(),
+    flashBossWindow: () => bossKeyCtrl.flash(),
+    showBossWindow: () => bossKeyCtrl.show(),
     getBossKeyStatus: () => bossKeyCtrl.getStatus(),
     onHotUpdated: triggerHotReloadProcess,
     log: logInfo,
@@ -652,15 +654,21 @@ async function cmdInspect(cfg) {
 }
 
 async function cmdStatus(cfg) {
+  let targets;
   try {
-    const targets = await listPageTargets({ host: cfg.cdpHost, port: cfg.cdpPort });
-    console.log(`CDP 在线 (${cfg.cdpHost}:${cfg.cdpPort})，发现 ${targets.length} 个页面目标：`);
-    for (const t of targets) {
-      const st = await evalOnTarget(t, 'window.__AGY_THEME_SUITE__ ? window.__AGY_THEME_SUITE__.getState() : null');
-      console.log(`  - ${t.title || t.url}: ${st ? JSON.stringify(st) : '未注入'}`);
-    }
+    targets = await listPageTargets({ host: cfg.cdpHost, port: cfg.cdpPort });
   } catch (_) {
     console.log(`CDP 未运行 (${cfg.cdpHost}:${cfg.cdpPort})`);
+    return;
+  }
+  console.log(`CDP 在线 (${cfg.cdpHost}:${cfg.cdpPort})，发现 ${targets.length} 个页面目标：`);
+  for (const t of targets) {
+    try {
+      const st = await evalOnTarget(t, 'window.__AGY_THEME_SUITE__ ? window.__AGY_THEME_SUITE__.getState() : null');
+      console.log(`  - ${t.title || t.url}: ${st ? JSON.stringify(st) : '未注入'}`);
+    } catch (err) {
+      console.log(`  - ${t.title || t.url}: [目标响应超时: ${err?.message || err}]`);
+    }
   }
 }
 

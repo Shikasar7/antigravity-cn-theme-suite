@@ -122,6 +122,9 @@ const BOSS_KEY_PS = [
   '  [StructLayout(LayoutKind.Sequential)] public struct MSLLHOOKSTRUCT {',
   '    public POINT pt; public uint mouseData; public uint flags; public uint time; public UIntPtr dwExtraInfo;',
   '  }',
+  '  [StructLayout(LayoutKind.Sequential)] public struct FLASHWINFO {',
+  '    public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout;',
+  '  }',
   '  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);',
   '  public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);',
   '  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);',
@@ -161,6 +164,7 @@ const BOSS_KEY_PS = [
   '  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);',
   '  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);',
   '  [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);',
+  '  [DllImport("user32.dll")] public static extern bool FlashWindowEx(ref FLASHWINFO pwfi);',
   '',
   '  private const int WH_MOUSE_LL = 14;',
   '  private const uint WM_QUIT = 0x0012;',
@@ -172,6 +176,9 @@ const BOSS_KEY_PS = [
   '  private const uint WM_CMD_HIDE = 0x0402;',
   '  private const uint WM_CMD_SHOW = 0x0403;',
   '  private const uint WM_CMD_HIDE_HWND = 0x0404;',
+  '  private const uint WM_CMD_FLASH = 0x0405;',
+  '  private const uint FLASHW_TRAY = 0x00000002;',
+  '  private const uint FLASHW_TIMERNOFG = 0x0000000C;',
   '  private const int SW_HIDE = 0;',
   '  private const int SW_SHOW = 5;',
   '  private const int SW_RESTORE = 9;',
@@ -314,7 +321,7 @@ const BOSS_KEY_PS = [
   '      GetClassName(h, cls, 64);',
   '      if (cls.ToString() != "Chrome_WidgetWin_1") return true;',
   '      RECT rc;',
-  '      if (GetWindowRect(h, out rc)) {',
+  '      if (!IsIconic(h) && GetWindowRect(h, out rc)) {',
   '        if ((rc.Right - rc.Left) < 200 || (rc.Bottom - rc.Top) < 150) return true;',
   '      }',
   '      result.Add(h);',
@@ -403,6 +410,28 @@ const BOSS_KEY_PS = [
   '    Emit("EVENT:no-window");',
   '  }',
   '',
+  '  private static void FlashAllTargets() {',
+  '    var vis = FindVisibleMainWindows();',
+  '    IntPtr fg = GetForegroundWindow();',
+  '    int count = 0;',
+  '    uint cbSize = (uint)Marshal.SizeOf(typeof(FLASHWINFO));',
+  '    foreach (var h in vis) {',
+  '      if (h == fg && !IsIconic(h)) continue;',
+  '      var fw = new FLASHWINFO {',
+  '        cbSize = cbSize,',
+  '        hwnd = h,',
+  '        dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG,',
+  '        uCount = 5,',
+  '        dwTimeout = 0',
+  '      };',
+  '      try {',
+  '        FlashWindowEx(ref fw);',
+  '        count++;',
+  '      } catch {}',
+  '    }',
+  '    Emit("EVENT:FLASHED:" + count);',
+  '  }',
+  '',
   '  private static void DoToggle() {',
   '    PruneHidden();',
   '    if (HiddenHwnds.Count > 0) {',
@@ -467,6 +496,7 @@ const BOSS_KEY_PS = [
   '          if (cmd == "TOGGLE") PostThreadMessage(MainTid, WM_CMD_TOGGLE, UIntPtr.Zero, IntPtr.Zero);',
   '          else if (cmd == "HIDE") PostThreadMessage(MainTid, WM_CMD_HIDE, UIntPtr.Zero, IntPtr.Zero);',
   '          else if (cmd == "SHOW") PostThreadMessage(MainTid, WM_CMD_SHOW, UIntPtr.Zero, IntPtr.Zero);',
+  '          else if (cmd == "FLASH") PostThreadMessage(MainTid, WM_CMD_FLASH, UIntPtr.Zero, IntPtr.Zero);',
   '          else if (cmd == "QUIT") break;',
   '        }',
   '      } catch {}',
@@ -480,6 +510,7 @@ const BOSS_KEY_PS = [
   '      else if (msg.message == WM_CMD_HIDE) DoHide();',
   '      else if (msg.message == WM_CMD_SHOW) DoShow();',
   '      else if (msg.message == WM_CMD_HIDE_HWND) DoHideSingle(msg.lParam);',
+  '      else if (msg.message == WM_CMD_FLASH) FlashAllTargets();',
   '    }',
   '    if (MouseHook != IntPtr.Zero) { UnhookWindowsHookEx(MouseHook); MouseHook = IntPtr.Zero; }',
   '    if (hotkeyOk) UnregisterHotKey(IntPtr.Zero, 1);',
@@ -516,6 +547,7 @@ export function createBossKeyController({
 
   let child = null;
   let stopping = false;
+  let lastHidden = false;
 
   const log = (msg) => {
     if (typeof onLog === 'function') {
@@ -525,6 +557,7 @@ export function createBossKeyController({
 
   const stop = () => {
     stopping = true;
+    lastHidden = false;
     state.active = false;
     state.hotkeyActive = false;
     state.closeToHideActive = false;
@@ -619,6 +652,11 @@ export function createBossKeyController({
               try { onNoWindow(); } catch (_) {}
             }
           } else if (line.startsWith('EVENT:')) {
+            if (line.startsWith('EVENT:hidden') || line.startsWith('EVENT:close-hidden')) {
+              lastHidden = true;
+            } else if (line.startsWith('EVENT:shown') || line.startsWith('EVENT:focused')) {
+              lastHidden = false;
+            }
             log(`[瞬隐服务] ${line}`);
           }
         }
@@ -635,6 +673,7 @@ export function createBossKeyController({
       proc.on('close', (code) => {
         if (child === proc) {
           child = null;
+          lastHidden = false;
           state.active = false;
           state.hotkeyActive = false;
           state.closeToHideActive = false;
@@ -687,13 +726,31 @@ export function createBossKeyController({
     return { ok: true, enabled: state.enabled, closeToHide: state.closeToHide, hotkey: state.hotkey };
   };
 
+  const flash = () => {
+    const res = sendCmd('FLASH');
+    if (!res.ok) {
+      return { ok: false, flashed: false, hidden: lastHidden, error: res.error || '瞬隐服务未运行' };
+    }
+    return { ok: true, flashed: true, hidden: lastHidden };
+  };
+
+  const show = () => {
+    const res = sendCmd('SHOW');
+    if (!res.ok) {
+      return { ok: false, shown: false, error: res.error || '瞬隐服务未运行' };
+    }
+    lastHidden = false;
+    return { ok: true, shown: true };
+  };
+
   return {
     start,
     stop,
     update,
     toggle: () => sendCmd('TOGGLE'),
     hide: () => sendCmd('HIDE'),
-    show: () => sendCmd('SHOW'),
-    getStatus: () => ({ ...state }),
+    show,
+    flash,
+    getStatus: () => ({ ...state, hidden: lastHidden }),
   };
 }

@@ -101,7 +101,8 @@ if ($removePlugin -and (Test-Path $targetPluginDir)) {
   Write-Host "[已卸载] 官方中文体验插件 $targetPluginDir" -ForegroundColor Green
 }
 
-# 8. 移除套件安装目录（若当前卸载脚本就在该目录内，延迟清理避免自锁）
+# 8. 移除套件安装目录（若当前卸载脚本就在该目录内，延迟清理避免自锁）并清理默认缓存数据残留
+$defaultSuiteDataDir = Join-Path $env:LOCALAPPDATA 'AntigravityThemeSuite'
 if (Test-Path $targetSuiteDir) {
   $selfInTarget = $PSScriptRoot.StartsWith($targetSuiteDir, [System.StringComparison]::OrdinalIgnoreCase)
   if ($selfInTarget) {
@@ -110,6 +111,15 @@ if (Test-Path $targetSuiteDir) {
   } else {
     Remove-Item -Path $targetSuiteDir -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "[已删除] 安装目录 $targetSuiteDir" -ForegroundColor Green
+  }
+}
+
+# 若自定义了 -InstallDir，额外清理默认数据目录中可能生成的本地索引、快照与会话树缓存（仅在默认目录不含另一套独立安装时删除）
+if ($InstallDir -and (-not [string]::Equals($targetSuiteDir.TrimEnd('\'), $defaultSuiteDataDir.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) -and (Test-Path $defaultSuiteDataDir)) {
+  $defaultCli = Join-Path $defaultSuiteDataDir 'src\cli.mjs'
+  if (-not (Test-Path $defaultCli)) {
+    Remove-Item -Path $defaultSuiteDataDir -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "[已删除] 本地缓存与快照数据目录 $defaultSuiteDataDir" -ForegroundColor Green
   }
 }
 

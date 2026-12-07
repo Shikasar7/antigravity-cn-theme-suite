@@ -12,16 +12,36 @@ function assertNodeWebSocket() {
 }
 
 /**
- * 判断目标是否为可注入的 Antigravity 客户端页面目标（自动跳过 DevTools、扩展、data: 启动页及内置浏览器第三方网页）。
+ * 判断目标是否为可注入的 Antigravity 客户端主窗口目标：
+ * 自动跳过 DevTools、扩展、iframe、内置浏览器 webview、data: 启动页，以及本地开发服务器网页（如 http://localhost:3000）。
  */
 export function isInjectablePageTarget(t) {
   if (!t) return false;
-  if (t.type !== 'page' && t.type !== 'webview') return false;
+  if (t.type !== 'page') return false;
   const pageUrl = String(t.url || '');
   if (!pageUrl || pageUrl === 'about:blank') return false;
-  if (pageUrl.startsWith('devtools://') || pageUrl.startsWith('chrome-extension://') || pageUrl.startsWith('data:')) return false;
-  // 跳过内置浏览器打开的外部第三方网站，仅挂载 Antigravity 客户端窗口
+  if (
+    pageUrl.startsWith('devtools://') ||
+    pageUrl.startsWith('chrome-extension://') ||
+    pageUrl.startsWith('plugin://') ||
+    pageUrl.startsWith('data:')
+  ) {
+    return false;
+  }
+  // 跳过所有非本机回环的外部网站
   if (/^https?:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(pageUrl)) return false;
+
+  // 对本机 http(s)://127.0.0.1 或 localhost 目标，区分 Antigravity 客户端窗口与用户本地前端调试页：
+  // 真实客户端窗口使用 https://127.0.0.1:<port>/c/... 或标题包含 Antigravity
+  if (/^http:\/\//i.test(pageUrl)) {
+    const title = String(t.title || '');
+    let pathname = '';
+    try { pathname = new URL(pageUrl).pathname || ''; } catch (_) {}
+    const looksLikeAgyWorkbench =
+      /Antigravity/i.test(title) ||
+      /^\/(?:c\/|settings\b|workbench\b)/i.test(pathname);
+    if (!looksLikeAgyWorkbench) return false;
+  }
   return true;
 }
 

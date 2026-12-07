@@ -4,7 +4,7 @@
  * 安全设计：
  * 1. 仅从显式配置的公开 GitHub Releases（HTTPS）拉取版本元信息与发布包；
  * 2. 强制核验下载压缩包的 SHA256（来自 Release 附件 manifest.json 或 SHA256SUMS.txt），不匹配立即中止；
- * 3. 热更新过程完整保留用户本机 config.json 与 backup-shortcuts.json，不覆盖个性化偏好；
+ * 3. 热更新过程完整保留用户本机 config.json、backup-shortcuts.json、prompt-vault.json 及 cache/、snapshots/，不覆盖个性化偏好与本地数据；
  * 4. 全部使用 Node.js 内置模块与系统自带 PowerShell，零第三方依赖。
  */
 
@@ -297,11 +297,38 @@ export async function applyHotUpdate(options = {}) {
     const newSuiteDir = path.join(payloadRoot, 'theme-suite');
     const newPluginDir = path.join(payloadRoot, 'plugin', 'zh-cn-experience');
 
-    // 4. 备份用户本机 config.json 与 backup-shortcuts.json
+    // 4. 备份用户本机配置与数据（config.json、backup-shortcuts.json、prompt-vault.json、cache/、snapshots/）
     const userCfgPath = path.join(suiteRoot, 'config.json');
     let userCfg = null;
     if (fs.existsSync(userCfgPath)) {
       try { userCfg = JSON.parse(fs.readFileSync(userCfgPath, 'utf8')); } catch (_) {}
+    }
+
+    const preserveDir = path.join(tmpBase, 'preserved');
+    const preserveFiles = ['backup-shortcuts.json', 'prompt-vault.json', 'session-tree.json'];
+    const preserveDirs = ['cache', 'snapshots'];
+    const backedUpFiles = [];
+    const backedUpDirs = [];
+
+    for (const fname of preserveFiles) {
+      const srcFile = path.join(suiteRoot, fname);
+      try {
+        if (fs.existsSync(srcFile) && fs.statSync(srcFile).isFile()) {
+          fs.mkdirSync(preserveDir, { recursive: true });
+          fs.copyFileSync(srcFile, path.join(preserveDir, fname));
+          backedUpFiles.push(fname);
+        }
+      } catch (_) {}
+    }
+
+    for (const dname of preserveDirs) {
+      const srcDir = path.join(suiteRoot, dname);
+      try {
+        if (fs.existsSync(srcDir) && fs.statSync(srcDir).isDirectory()) {
+          copyDirRecursive(srcDir, path.join(preserveDir, dname));
+          backedUpDirs.push(dname);
+        }
+      } catch (_) {}
     }
 
     // 5. 覆盖更新核心代码与构建产物
@@ -328,6 +355,24 @@ export async function applyHotUpdate(options = {}) {
       const merged = Object.assign({}, defaultCfg, userCfg);
       if (!merged.updateRepo) merged.updateRepo = info.repo || DEFAULT_UPDATE_REPO;
       fs.writeFileSync(userCfgPath, JSON.stringify(merged, null, 2), 'utf8');
+    }
+
+    // 还原用户数据文件与目录（backup-shortcuts.json、prompt-vault.json、cache/、snapshots/）
+    for (const fname of backedUpFiles) {
+      const bakFile = path.join(preserveDir, fname);
+      try {
+        if (fs.existsSync(bakFile)) {
+          fs.copyFileSync(bakFile, path.join(suiteRoot, fname));
+        }
+      } catch (_) {}
+    }
+    for (const dname of backedUpDirs) {
+      const bakDir = path.join(preserveDir, dname);
+      try {
+        if (fs.existsSync(bakDir)) {
+          copyDirRecursive(bakDir, path.join(suiteRoot, dname));
+        }
+      } catch (_) {}
     }
 
     // 6. 同步更新官方中文体验插件（仅当目标已安装时）

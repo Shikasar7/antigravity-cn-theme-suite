@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { extractCleanUserText } from './session-tree.mjs';
 
 const DEFAULT_CONTEXT_WINDOW = 512000;
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
@@ -58,19 +59,19 @@ export function computeAdventureBadges(stats = {}) {
   const newTokens = Number(stats.totalNewTokens) || 0;
   return [
     { id: 'resonance', icon: '✦', name: '魔力共鸣', desc: `累计缓存命中 ${cacheHit.toFixed(1)}%（≥85% 解锁）`, unlocked: cacheHit >= 85 },
-    { id: 'streak', icon: '🔥', name: '连战骑士', desc: `连续远征 ${streak} 日（≥3 日解锁）`, unlocked: streak >= 3 },
-    { id: 'spacetime', icon: '📦', name: '空间魔导', desc: `累计 /compact 压缩 ${compacts} 次（≥1 次解锁）`, unlocked: compacts >= 1 },
-    { id: 'nightowl', icon: '🌙', name: '深夜讨伐', desc: `凌晨 00:00–05:00 活跃 ${lateNight} 回合（≥5 回合解锁）`, unlocked: lateNight >= 5 },
-    { id: 'guild', icon: '📜', name: '委托达人', desc: `累计承接 ${sessions} 场委托（≥10 场解锁）`, unlocked: sessions >= 10 },
-    { id: 'archmage', icon: '⚔️', name: '百万咏唱', desc: `累计新增魔力 ≥ 1M 解锁`, unlocked: newTokens >= 1_000_000 },
+    { id: 'streak', icon: '◈', name: '连战骑士', desc: `连续远征 ${streak} 日（≥3 日解锁）`, unlocked: streak >= 3 },
+    { id: 'spacetime', icon: '◇', name: '空间魔导', desc: `累计 /compact 压缩 ${compacts} 次（≥1 次解锁）`, unlocked: compacts >= 1 },
+    { id: 'nightowl', icon: '☽', name: '深夜讨伐', desc: `凌晨 00:00–05:00 活跃 ${lateNight} 回合（≥5 回合解锁）`, unlocked: lateNight >= 5 },
+    { id: 'guild', icon: '▤', name: '委托达人', desc: `累计承接 ${sessions} 场委托（≥10 场解锁）`, unlocked: sessions >= 10 },
+    { id: 'archmage', icon: '✧', name: '百万咏唱', desc: `累计新增魔力 ≥ 1M 解锁`, unlocked: newTokens >= 1_000_000 },
   ];
 }
 
-// 5h & 7d 滚动参考预算池（用于直观展示余量进度条；用户可在面板内随时一键打开官方 View Usage 对照）
+// 5h & 7d 滚动参考预算池（校准贴近 Google AI Pro 实测；悬停官方 View Usage 后还会自动被动 DOM 镜像对齐）
 const POOL_BUDGETS = {
-  geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 12_000_000, weeklySoftTokenBudget: 120_000_000, color: '#9D7BF7' },
-  geminiFlash: { id: 'geminiFlash', label: 'Gemini Flash', softTokenBudget: 20_000_000, weeklySoftTokenBudget: 240_000_000, color: '#58C4DC' },
-  claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 8_000_000, weeklySoftTokenBudget: 72_000_000, color: '#5E9EFF' },
+  geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 7_600_000, weeklySoftTokenBudget: 48_000_000, color: '#9D7BF7' },
+  geminiFlash: { id: 'geminiFlash', label: 'Gemini Flash', softTokenBudget: 18_000_000, weeklySoftTokenBudget: 140_000_000, color: '#58C4DC' },
+  claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 6_500_000, weeklySoftTokenBudget: 42_000_000, color: '#5E9EFF' },
 };
 
 // 按文件路径增量缓存解析状态（key -> { mtimeMs, size, parsedOffset, acc, summary }），避免重复全量读盘撑爆 V8 堆
@@ -624,6 +625,8 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       id: cfg.id,
       label: cfg.label,
       color: cfg.color,
+      softTokenBudget: cfg.softTokenBudget,
+      weeklySoftTokenBudget: cfg.weeklySoftTokenBudget,
       remainingPct,
       usedTokens5h: agg.raw,
       weightedTokens5h: agg.weighted,
@@ -637,16 +640,27 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
     };
   });
 
-  const weeklyUsedRatio = Math.min(1, weeklyWeightedTotal / Math.max(1, weeklyBudgetTotal));
+  // 7d 周汇总改为「瓶颈池口径」（取已活跃池中余量最低者），彻底消除三池分母相加造成的 3.6x 摊薄失真
+  const activeWeeklyPools = pools.filter((p) => p.calls7d > 0);
+  let bottleneckPool = null;
+  for (const p of activeWeeklyPools) {
+    if (
+      !bottleneckPool ||
+      p.remainingPct7d < bottleneckPool.remainingPct7d ||
+      (p.remainingPct7d === bottleneckPool.remainingPct7d && p.weightedTokens7d > bottleneckPool.weightedTokens7d)
+    ) {
+      bottleneckPool = p;
+    }
+  }
   const weeklyResetMs = weeklyEarliestTs ? Math.max(0, weeklyEarliestTs + SEVEN_DAYS_MS - nowMs) : 0;
   const weekly = {
-    remainingPct: weeklyCallsTotal > 0
-      ? Math.min(99, Math.max(0, Math.round((1 - weeklyUsedRatio) * 100)))
-      : 100,
+    remainingPct: bottleneckPool ? bottleneckPool.remainingPct7d : 100,
+    bottleneckPoolId: bottleneckPool ? bottleneckPool.id : '',
+    bottleneckLabel: bottleneckPool ? bottleneckPool.label : '',
     usedTokens7d: weeklyRawTotal,
     weightedTokens7d: weeklyWeightedTotal,
     calls7d: weeklyCallsTotal,
-    resetText: weeklyCallsTotal > 0 ? formatCountdown(weeklyResetMs) : 'READY',
+    resetText: bottleneckPool ? bottleneckPool.resetText7d : (weeklyCallsTotal > 0 ? formatCountdown(weeklyResetMs) : 'READY'),
   };
 
   // 28 天热力图（近 28 天，每天 0-4 级强度）
@@ -809,5 +823,435 @@ export function cleanScratchCache({ brainDir = getDefaultBrainDir() } = {}) {
     removedFiles,
     freedBytes,
     freedMb: Number((freedBytes / (1024 * 1024)).toFixed(2)),
+  };
+}
+
+const CONTEXT_CATEGORY_META = [
+  { id: 'system', label: '系统与规则基线', color: '#818CF8' },
+  { id: 'user', label: '用户提问与指令', color: '#38BDF8' },
+  { id: 'model', label: '模型推理与回复', color: '#34D399' },
+  { id: 'tools', label: '工具返回负载', color: '#F59E0B' },
+];
+
+function estimateTextTokens(text) {
+  if (typeof text !== 'string' || !text) return 0;
+  let ascii = 0;
+  let nonAscii = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) <= 0x7f) ascii++;
+    else nonAscii++;
+  }
+  return Math.max(1, Math.round(ascii * 0.27 + nonAscii * 0.65));
+}
+
+function normalizeIntegersToSum(weights, targetSum) {
+  const safeTarget = Math.max(0, Math.round(Number(targetSum) || 0));
+  if (safeTarget <= 0) return weights.map(() => 0);
+  const totalWeight = weights.reduce((s, w) => s + Math.max(0, w), 0);
+  if (totalWeight <= 0) return weights.map(() => 0);
+
+  const exact = weights.map((w) => (Math.max(0, w) / totalWeight) * safeTarget);
+  const floored = exact.map((e) => Math.floor(e));
+  let remainder = safeTarget - floored.reduce((s, v) => s + v, 0);
+  const order = exact
+    .map((e, idx) => ({ idx, frac: e - floored[idx], w: weights[idx] }))
+    .sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : b.w - a.w));
+
+  for (let i = 0; i < remainder && i < order.length; i++) {
+    floored[order[i].idx] += 1;
+  }
+  return floored;
+}
+
+function cleanBriefText(text, maxLen = 72) {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(Created At|Completed At):/i.test(l));
+  const merged = (lines[0] || '').replace(/\s{2,}/g, ' ').trim();
+  if (!merged) return '';
+  if (merged.length <= maxLen) return merged;
+  return merged.slice(0, maxLen) + '…';
+}
+
+function extractToolTargetHint(toolCall) {
+  if (!toolCall || typeof toolCall !== 'object' || !toolCall.args || typeof toolCall.args !== 'object') {
+    return '';
+  }
+  const args = toolCall.args;
+  const raw = args.Path || args.path || args.TargetFile || args.CommandLine || args.query || args.url || '';
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  let s = raw.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    try {
+      const parsed = JSON.parse(s);
+      if (typeof parsed === 'string') s = parsed;
+    } catch (_) {
+      s = s.slice(1, -1);
+    }
+  }
+  if (/[\\/]/.test(s) && !/\s/.test(s)) {
+    const base = path.win32.basename(s.replace(/\//g, '\\'));
+    if (base) return base;
+  }
+  return cleanBriefText(s, 48);
+}
+
+function resolveTranscriptForBreakdown(conversationId, brainDir) {
+  if (!brainDir || !fs.existsSync(brainDir)) {
+    return { convId: '', filePath: '' };
+  }
+  const rawId = typeof conversationId === 'string' ? conversationId.trim() : '';
+  if (rawId) {
+    if (!/^[a-zA-Z0-9_-]{4,120}$/.test(rawId)) {
+      return { convId: '', filePath: '' };
+    }
+    const p = path.join(brainDir, rawId, '.system_generated', 'logs', 'transcript.jsonl');
+    return fs.existsSync(p) ? { convId: rawId, filePath: p } : { convId: rawId, filePath: '' };
+  }
+
+  let subdirs = [];
+  try {
+    subdirs = fs.readdirSync(brainDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  } catch (_) {
+    return { convId: '', filePath: '' };
+  }
+
+  let bestConv = '';
+  let bestPath = '';
+  let bestMtime = -1;
+  for (const dir of subdirs) {
+    const p = path.join(brainDir, dir.name, '.system_generated', 'logs', 'transcript.jsonl');
+    if (!fs.existsSync(p)) continue;
+    try {
+      const st = fs.statSync(p);
+      if (st.mtimeMs > bestMtime) {
+        bestMtime = st.mtimeMs;
+        bestConv = dir.name;
+        bestPath = p;
+      }
+    } catch (_) {}
+  }
+  return { convId: bestConv, filePath: bestPath };
+}
+
+/**
+ * `/context` 上下文大户透视：
+ * 从最近一次成功 CHECKPOINT 之后起算，按真实总上下文归一化输出四维构成（pct 精确和为 100）与 Top 5 吞噬源。
+ */
+export function inspectContextBreakdown({ conversationId = '', brainDir } = {}) {
+  const targetBrainDir = brainDir || getDefaultBrainDir();
+  const { convId, filePath } = resolveTranscriptForBreakdown(conversationId, targetBrainDir);
+
+  const emptyResult = {
+    ok: true,
+    conversationId: convId,
+    totalTokens: 0,
+    contextWindow: DEFAULT_CONTEXT_WINDOW,
+    usedPct: 0,
+    hasCompacted: false,
+    categories: CONTEXT_CATEGORY_META.map((m) => ({ ...m, tokens: 0, pct: 0 })),
+    topConsumers: [],
+    recommendCompact: false,
+    reason: '',
+  };
+
+  if (!filePath) return emptyResult;
+
+  let rawText = '';
+  try {
+    rawText = fs.readFileSync(filePath, 'utf8');
+  } catch (_) {
+    return emptyResult;
+  }
+
+  const lines = rawText.split(/\r?\n/);
+  const events = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line[0] !== '{') continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch (_) {}
+  }
+
+  if (events.length === 0) return emptyResult;
+
+  let firstInputBaseline = 0;
+  let lastCheckpointIdx = -1;
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.type === 'PLANNER_RESPONSE' && !firstInputBaseline) {
+      const inp = Number(ev.input_tokens) || 0;
+      const cache = Number(ev.cache_read_tokens) || 0;
+      if (inp + cache > 0) {
+        firstInputBaseline = Math.min(inp + cache, 48000);
+      }
+    } else if (ev.type === 'CHECKPOINT') {
+      const status = String(ev.status || '').toUpperCase();
+      if (status !== 'ERROR' && status !== 'FAILED') {
+        lastCheckpointIdx = i;
+      }
+    }
+  }
+
+  const hasCompacted = lastCheckpointIdx >= 0;
+  const activeStartIdx = hasCompacted ? lastCheckpointIdx + 1 : 0;
+
+  // 统计进入有效窗口前的用户轮次偏移，使 turnIndex 与完整会话轮次一致；同时记录压缩后可见 DOM 轮次 domTurnIndex
+  let turnIndex = 0;
+  for (let i = 0; i < activeStartIdx; i++) {
+    if (events[i].type === 'USER_INPUT') turnIndex++;
+  }
+  let domTurnIndex = 0;
+
+  let latestPlannerTokens = 0;
+  let prevPlannerPromptEnd = 0;
+  let intervalEstSum = 0;
+  let intervalGenericConsumers = [];
+  let userRaw = 0;
+  let modelRaw = 0;
+  let toolsRaw = 0;
+  const rawConsumers = [];
+
+  let pendingToolCalls = [];
+  let pendingToolIdx = 0;
+
+  for (let i = activeStartIdx; i < events.length; i++) {
+    const ev = events[i];
+
+    if (ev.type === 'USER_INPUT') {
+      turnIndex++;
+      domTurnIndex++;
+      pendingToolCalls = [];
+      pendingToolIdx = 0;
+      const content = typeof ev.content === 'string' ? ev.content : '';
+      const cleanUser = extractCleanUserText(content);
+      const est = estimateTextTokens(cleanUser || content);
+      userRaw += est;
+      intervalEstSum += est;
+      if (est > 0) {
+        rawConsumers.push({
+          turnIndex,
+          domTurnIndex,
+          type: 'user',
+          label: '用户提问',
+          summary: cleanBriefText(cleanUser || content, 72) || '用户输入内容',
+          rawWeight: est,
+        });
+      }
+      continue;
+    }
+
+    if (ev.type === 'PLANNER_RESPONSE') {
+      const inp = Number(ev.input_tokens) || 0;
+      const cache = Number(ev.cache_read_tokens) || 0;
+      const out = Number(ev.output_tokens) || 0;
+      const curInputTotal = inp + cache;
+
+      // 利用相邻 PLANNER_RESPONSE 的真实输入上下文增量，还原紧凑日志中被截断的 GENERIC 工具大输出真实体量
+      if (prevPlannerPromptEnd > 0 && curInputTotal > prevPlannerPromptEnd && intervalGenericConsumers.length > 0) {
+        const unaccounted = Math.max(0, (curInputTotal - prevPlannerPromptEnd) - intervalEstSum);
+        if (unaccounted > 0) {
+          const truncatedTargets = intervalGenericConsumers.filter((c) => c._truncated);
+          const targets = truncatedTargets.length > 0 ? truncatedTargets : intervalGenericConsumers;
+          const weightSum = targets.reduce((s, c) => s + Math.max(1, c.rawWeight), 0);
+          for (const item of targets) {
+            const boost = Math.round((Math.max(1, item.rawWeight) / weightSum) * unaccounted);
+            if (boost > 0) {
+              item.rawWeight += boost;
+              toolsRaw += boost;
+            }
+          }
+        }
+      }
+      intervalEstSum = 0;
+      intervalGenericConsumers = [];
+
+      if (inp + cache + out > 0) {
+        latestPlannerTokens = inp + cache + out;
+        prevPlannerPromptEnd = inp + cache + out;
+      }
+
+      const content = typeof ev.content === 'string' ? ev.content : '';
+      const thinking = typeof ev.thinking === 'string' ? ev.thinking : '';
+      const hasTools = Array.isArray(ev.tool_calls) && ev.tool_calls.length > 0;
+      // 仅统计保留在后续上下文中的模型正文（thinking 在回合结束后不进入历史，tool_calls 已单独归入 toolsRaw）
+      const modelEst = content
+        ? estimateTextTokens(content)
+        : (hasTools ? 0 : Math.min(out || 0, estimateTextTokens(thinking) || out || 0));
+      modelRaw += modelEst;
+      if (modelEst > 0 && (content || (!hasTools && (thinking || out > 0)))) {
+        rawConsumers.push({
+          turnIndex: Math.max(1, turnIndex),
+          domTurnIndex: Math.max(1, domTurnIndex),
+          type: 'model',
+          label: '模型回复',
+          summary: cleanBriefText(content || thinking, 72) || `模型输出 (${formatModelDisplay(ev.model) || 'AI'})`,
+          rawWeight: modelEst,
+        });
+      }
+
+      if (hasTools) {
+        pendingToolCalls = ev.tool_calls;
+        pendingToolIdx = 0;
+        for (const tc of ev.tool_calls) {
+          const serialized = JSON.stringify(tc);
+          const tcEst = estimateTextTokens(serialized);
+          toolsRaw += tcEst;
+          // 仅将较大工具调用入参（如 write_file/edit_file 大段内容）计入吞噬候选
+          if (tcEst >= 120) {
+            const hint = extractToolTargetHint(tc);
+            const tName = tc && tc.name ? String(tc.name) : 'tool';
+            rawConsumers.push({
+              turnIndex: Math.max(1, turnIndex),
+              domTurnIndex: Math.max(1, domTurnIndex),
+              type: 'tools',
+              label: hint ? `${tName} (${hint})` : `工具调用 · ${tName}`,
+              summary: hint ? `写入/传入参数 · ${hint}` : `工具调用参数 (${serialized.length} 字符)`,
+              rawWeight: tcEst,
+            });
+          }
+        }
+      } else {
+        pendingToolCalls = [];
+        pendingToolIdx = 0;
+      }
+      continue;
+    }
+
+    if (ev.type === 'GENERIC') {
+      const content = typeof ev.content === 'string' ? ev.content : '';
+      const isTruncated = (Array.isArray(ev.truncated_fields) && ev.truncated_fields.length > 0)
+        || content.includes('output was truncated')
+        || content.includes('<truncated');
+      const est = Math.max(isTruncated ? 64 : 0, estimateTextTokens(content));
+      toolsRaw += est;
+      intervalEstSum += est;
+      const matchedCall = pendingToolCalls[pendingToolIdx] || null;
+      pendingToolIdx++;
+      if (est > 0) {
+        const tName = matchedCall && matchedCall.name ? String(matchedCall.name) : '';
+        const hint = extractToolTargetHint(matchedCall);
+        let label = '工具输出';
+        if (tName && hint) label = `${tName} (${hint})`;
+        else if (tName) label = `工具输出 · ${tName}`;
+        const item = {
+          turnIndex: Math.max(1, turnIndex),
+          domTurnIndex: Math.max(1, domTurnIndex),
+          type: 'tools',
+          label,
+          summary: cleanBriefText(content, 72) || `工具返回 (${content.length} 字符)`,
+          rawWeight: est,
+          _truncated: isTruncated,
+        };
+        rawConsumers.push(item);
+        intervalGenericConsumers.push(item);
+      }
+    }
+  }
+
+  let totalTokens = latestPlannerTokens;
+  let compactedPending = false;
+  if (totalTokens <= 0 && hasCompacted) {
+    const cp = events[lastCheckpointIdx];
+    const cpInp = Number(cp.input_tokens) || 0;
+    const cpCache = Number(cp.cache_read_tokens) || 0;
+    const cpOut = Number(cp.output_tokens) || 0;
+    const sysBase = firstInputBaseline || Math.min(20000, Math.round((cpInp + cpCache) * 0.14) || 15000);
+    totalTokens = Math.min(DEFAULT_CONTEXT_WINDOW, sysBase + Math.max(0, cpOut));
+    compactedPending = true;
+    if (cpOut > 0 || cp.content) {
+      modelRaw += Math.max(cpOut, estimateTextTokens(typeof cp.content === 'string' ? cp.content : ''));
+      rawConsumers.push({
+        turnIndex: Math.max(1, turnIndex),
+        type: 'model',
+        label: '压缩摘要 (CHECKPOINT)',
+        summary: cleanBriefText(cp.content || '历史上下文压缩摘要', 72),
+        rawWeight: Math.max(1, cpOut || estimateTextTokens(cp.content || '')),
+      });
+    }
+  }
+
+  if (totalTokens <= 0) {
+    return { ...emptyResult, hasCompacted };
+  }
+
+  const systemTokens = Math.min(totalTokens, firstInputBaseline || Math.round(totalTokens * 0.14));
+  const remaining = Math.max(0, totalTokens - systemTokens);
+  let userTokens = 0;
+  let modelTokens = 0;
+  let toolsTokens = 0;
+
+  if (compactedPending) {
+    modelTokens = remaining;
+  } else if (userRaw + modelRaw + toolsRaw > 0) {
+    [userTokens, modelTokens, toolsTokens] = normalizeIntegersToSum([userRaw, modelRaw, toolsRaw], remaining);
+  } else {
+    modelTokens = remaining;
+  }
+
+  const catTokenValues = [systemTokens, userTokens, modelTokens, toolsTokens];
+  const catPcts = normalizeIntegersToSum(catTokenValues, 100);
+  const categories = CONTEXT_CATEGORY_META.map((meta, idx) => ({
+    id: meta.id,
+    label: meta.label,
+    tokens: catTokenValues[idx],
+    pct: catPcts[idx],
+    color: meta.color,
+  }));
+
+  const rawByType = { user: userRaw, model: modelRaw, tools: toolsRaw };
+  const calibratedByType = { user: userTokens, model: modelTokens, tools: toolsTokens };
+
+  const topConsumers = rawConsumers
+    .map((item) => {
+      const catRaw = rawByType[item.type] || 0;
+      const catCalibrated = calibratedByType[item.type] || 0;
+      const scaledTokens = catRaw > 0
+        ? Math.min(totalTokens, Math.max(1, Math.round((item.rawWeight / catRaw) * catCalibrated)))
+        : 0;
+      const pct = totalTokens > 0 ? Number(((scaledTokens / totalTokens) * 100).toFixed(1)) : 0;
+      return {
+        turnIndex: item.turnIndex,
+        domTurnIndex: item.domTurnIndex || 1,
+        type: item.type,
+        label: item.label,
+        summary: item.summary,
+        tokens: scaledTokens,
+        pct,
+      };
+    })
+    .filter((item) => item.tokens > 0)
+    .sort((a, b) => b.tokens - a.tokens)
+    .slice(0, 5);
+
+  const usedPct = Math.min(100, Number(((totalTokens / DEFAULT_CONTEXT_WINDOW) * 100).toFixed(1)));
+  const toolsPct = categories.find((c) => c.id === 'tools')?.pct || 0;
+
+  let recommendCompact = false;
+  let reason = '';
+  if (usedPct > 75 && toolsPct > 45) {
+    recommendCompact = true;
+    reason = `当前上下文占用已达 ${usedPct}% 且工具返回负载占 ${toolsPct}%，建议立即执行 /compact 释放窗口`;
+  } else if (usedPct > 75) {
+    recommendCompact = true;
+    reason = `当前上下文占用已达 ${usedPct}%（超过 75% 警戒线），建议执行 /compact 压缩历史上下文`;
+  } else if (toolsPct > 45 && usedPct >= 25) {
+    recommendCompact = true;
+    reason = `工具返回负载占比已达 ${toolsPct}%（超过 45%），建议执行 /compact 清理冗长工具输出`;
+  }
+
+  return {
+    ok: true,
+    conversationId: convId,
+    totalTokens,
+    contextWindow: DEFAULT_CONTEXT_WINDOW,
+    usedPct,
+    hasCompacted,
+    categories,
+    topConsumers,
+    recommendCompact,
+    reason,
   };
 }

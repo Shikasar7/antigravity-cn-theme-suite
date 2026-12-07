@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v3.9.2
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.0.0
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -26,6 +26,7 @@ import {
 import {
   OPTICAL_LEVELS,
   buildOpticalPageCss,
+  buildSidebarTreePageCss,
   getOpticalShadowCss,
 } from './optical-module.mjs';
 import { getSilkWavesRuntimeFactory } from './silk-waves-gl.mjs';
@@ -88,13 +89,23 @@ export function buildRuntimeScript(initialConfig = {}) {
       ? initialConfig.bossKey.trim()
       : 'Alt+Shift+H',
     autoUpdate: initialConfig.autoUpdate !== false,
+    attentionEnabled: initialConfig.attentionEnabled !== false,
+    attentionSound: initialConfig.attentionSound !== false,
+    attentionFlash: initialConfig.attentionFlash !== false,
+    attentionNotify: initialConfig.attentionNotify !== false,
+    attentionMinSec: (() => {
+      const s = Number(initialConfig.attentionMinSec);
+      return Number.isFinite(s) && s >= 1 && s <= 120 ? Math.round(s) : 5;
+    })(),
+    lastGitCwd: typeof initialConfig.lastGitCwd === 'string' ? initialConfig.lastGitCwd.trim().slice(0, 260) : '',
+    sidebarTreeMode: initialConfig.sidebarTreeMode === 'tree' ? 'tree' : 'native',
   };
 
-  // 预编译每套主题的基础层叠/圆角修复 CSS 与 soft/immersive 光学 CSS
+  // 预编译每套主题的基础层叠/圆角修复 CSS（含 F8 左侧栏会话树样式）与 soft/immersive 光学 CSS
   const coreLayoutCss = {};
   const opticalPageCss = {};
   for (const id of THEME_ORDER) {
-    coreLayoutCss[id] = buildCoreLayoutCss(THEMES[id]);
+    coreLayoutCss[id] = buildCoreLayoutCss(THEMES[id]) + '\n' + buildSidebarTreePageCss(THEMES[id]);
     opticalPageCss[id] = {
       off: '',
       soft: buildOpticalPageCss(THEMES[id], 'soft'),
@@ -426,7 +437,33 @@ export function buildRuntimeScript(initialConfig = {}) {
     award: '<path d="M4.4 2.8h7.2v10.6L8 10.9l-3.6 2.5V2.8Z" fill="currentColor" fill-opacity="0.16"/>',
     crown: '<path d="M2.5 11.8 3.6 5.2 6.6 8 8 3.8 9.4 8l3-2.8 1.1 6.6H2.5Z" fill="currentColor" fill-opacity="0.16"/>',
     alignCenter: '<path d="M2.5 3.5h11M4.5 6.8h7M3.2 10.1h9.6M5.2 13.3h5.6"/>',
+    search: '<circle cx="7.2" cy="7.2" r="4.6" fill="currentColor" fill-opacity="0.10"/><path d="M10.8 10.8 13.8 13.8"/>',
+    bell: '<path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2h9.6l-1.2-2V5.8A3.6 3.6 0 0 0 8 2.2Z" fill="currentColor" fill-opacity="0.14"/><path d="M6.4 12.1a1.7 1.7 0 0 0 3.2 0"/>',
+    layers: '<path d="M8 2.3 13.7 5.3 8 8.3 2.3 5.3 8 2.3Z" fill="currentColor" fill-opacity="0.14"/><path d="M2.3 8.1 8 11.1l5.7-3"/><path d="M2.3 10.8 8 13.8l5.7-3"/>',
+    download: '<path d="M8 2.4v7.4M5 7.2 8 10.2l3-3"/><path d="M2.8 12.6h10.4"/>',
+    gitBranch: '<circle cx="4.8" cy="3.8" r="1.6" fill="currentColor" fill-opacity="0.18"/><circle cx="4.8" cy="12.2" r="1.6" fill="currentColor" fill-opacity="0.18"/><circle cx="11.4" cy="5.8" r="1.6" fill="currentColor" fill-opacity="0.18"/><path d="M4.8 5.4v5.2M11.4 7.4c0 2.5-1.9 3.6-6.6 3.6"/>',
+    history: '<path d="M3 8a5 5 0 1 0 1.45-3.55L3 5.9"/><path d="M3 3.1v2.8h2.8"/><path d="M8 5.1V8l2.2 1.3"/>',
+    bookmark: '<path d="M4.2 2.6h7.6v11L8 11.1l-3.8 2.5V2.6Z" fill="currentColor" fill-opacity="0.14"/>',
+    pin: '<path d="M5.4 2.8h5.2l-.8 3.6 1.8 1.8H4.4l1.8-1.8-.8-3.6Z" fill="currentColor" fill-opacity="0.14"/><path d="M8 8.2v5"/>',
+    trash: '<path d="M3.2 4.6h9.6M6.2 2.8h3.6M4.6 4.6l.6 8.4h5.6l.6-8.4"/>',
+    plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+    terminal: '<rect x="2.2" y="3" width="11.6" height="10" rx="2" fill="currentColor" fill-opacity="0.10"/><path d="M4.8 6.2 7 8 4.8 9.8M8.3 9.8h2.9"/>',
+    user: '<circle cx="8" cy="5.3" r="2.4" fill="currentColor" fill-opacity="0.14"/><path d="M3.2 13.2a4.8 4.8 0 0 1 9.6 0"/>',
+    cpu: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.4" fill="currentColor" fill-opacity="0.14"/><path d="M6.4 2.2v2.3M9.6 2.2v2.3M6.4 11.5v2.3M9.6 11.5v2.3M2.2 6.4h2.3M2.2 9.6h2.3M11.5 6.4h2.3M11.5 9.6h2.3"/>',
+    foldAll: '<path d="M4.5 3.6 8 6.8l3.5-3.2M4.5 12.4 8 9.2l3.5 3.2"/>',
+    undo: '<path d="M4.2 6.4H10a3.2 3.2 0 1 1 0 6.4H7.2"/><path d="M6.4 4.1 4.1 6.4l2.3 2.3"/>',
+    arrowUp: '<path d="M8 12.6V3.4M4.6 6.8 8 3.4l3.4 3.4"/>',
+    arrowDown: '<path d="M8 3.4v9.2M4.6 9.2 8 12.6l3.4-3.4"/>',
   };
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function uiIcon(name, size) {
     const px = size || 13;
@@ -496,6 +533,16 @@ export function buildRuntimeScript(initialConfig = {}) {
           closeToHide: typeof parsed.closeToHide === 'boolean' ? parsed.closeToHide : PAYLOAD.defaults.closeToHide,
           bossKey: typeof parsed.bossKey === 'string' && parsed.bossKey.trim() ? parsed.bossKey.trim() : PAYLOAD.defaults.bossKey,
           autoUpdate: typeof parsed.autoUpdate === 'boolean' ? parsed.autoUpdate : PAYLOAD.defaults.autoUpdate,
+          attentionEnabled: typeof parsed.attentionEnabled === 'boolean' ? parsed.attentionEnabled : PAYLOAD.defaults.attentionEnabled,
+          attentionSound: typeof parsed.attentionSound === 'boolean' ? parsed.attentionSound : PAYLOAD.defaults.attentionSound,
+          attentionFlash: typeof parsed.attentionFlash === 'boolean' ? parsed.attentionFlash : PAYLOAD.defaults.attentionFlash,
+          attentionNotify: typeof parsed.attentionNotify === 'boolean' ? parsed.attentionNotify : PAYLOAD.defaults.attentionNotify,
+          attentionMinSec: (() => {
+            const s = Number(parsed.attentionMinSec);
+            return Number.isFinite(s) && s >= 1 && s <= 120 ? Math.round(s) : PAYLOAD.defaults.attentionMinSec;
+          })(),
+          lastGitCwd: typeof parsed.lastGitCwd === 'string' ? parsed.lastGitCwd.trim().slice(0, 260) : PAYLOAD.defaults.lastGitCwd,
+          sidebarTreeMode: parsed.sidebarTreeMode === 'tree' ? 'tree' : PAYLOAD.defaults.sidebarTreeMode,
         };
       }
     } catch (_) {}
@@ -511,7 +558,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   let state = loadState();
   let panelOpen = false;
   let panelTab = 'appearance'; // 'appearance' | 'features' | 'system'
-  const panelAccordions = { visual: false, typography: false, dock: false, dev: false };
+  const panelAccordions = { visual: false, typography: false, dock: false, dev: false, attention: false };
   let vialCardOpen = false;
   let translatedCount = 0;
   let silkEngine = null;
@@ -583,6 +630,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     { re: /^Load older messages,\\s*showing (\\d+) of (\\d+)$/i, fn: (_, a, b) => '加载更早消息（当前显示 ' + a + ' / ' + b + ' 条）' },
     { re: /^Version\\s+([\\d.]+.*)$/i, fn: (_, v) => '版本 ' + v },
     { re: /^(\\d+)%\\s+left$/i, fn: (_, n) => '剩余 ' + n + '%' },
+    { re: /^%\\s+left$/i, fn: () => '% 剩余' },
     { re: /^Resets in\\s+(.+)$/i, fn: (_, t) => '重置倒计时：' + zhDuration(t) },
     { re: /^You have used some of your weekly limit,\\s*it will fully refresh in\\s+(.+?)\\.?$/i, fn: (_, t) => '已消耗部分每周额度，将在 ' + zhDuration(t) + ' 后完全刷新。' },
     { re: /^You have used some of your 5-hour limit,\\s*it will fully refresh in\\s+(.+?)\\.?$/i, fn: (_, t) => '已消耗部分 5 小时额度，将在 ' + zhDuration(t) + ' 后完全刷新。' },
@@ -610,7 +658,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     return false;
   }
 
-  const PATTERN_FAST_PREFIX = /^(?:\\d|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|just now$|yesterday$|today$)/i;
+  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|just now$|yesterday$|today$)/i;
 
   function translateText(raw) {
     if (typeof raw !== 'string') return null;
@@ -934,9 +982,76 @@ export function buildRuntimeScript(initialConfig = {}) {
   let streamStartTs = 0;
   let liveStreamTps = 0;
   let liveTtftSec = 0;
-  let vialTab = 'quota'; // 'quota' | 'activity'
+  let vialTab = 'quota'; // 'quota' | 'breakdown' | 'activity'
   let quotaWindowTab = '5h'; // '5h' | '7d'
   let updateState = { busy: false, checked: false, hasUpdate: false, latestVersion: '', error: '' };
+  let breakdownData = null;
+  let breakdownLoading = false;
+  let breakdownSeq = 0;
+  let cmdpOpen = false;
+  let cmdpMode = 'commands'; // 'commands' | 'search' | 'prompts'
+  let cmdpQuery = '';
+  let cmdpActiveIdx = 0;
+  let cmdpSearchHits = [];
+  let cmdpSearchMeta = { indexedSessions: 0, tookMs: 0, query: '' };
+  let cmdpSearchLoading = false;
+  let cmdpSearchSeq = 0;
+  let cmdpExpandedHitId = '';
+  let cmdpSearchTimer = null;
+  let cmdpVault = { history: [], templates: [] };
+  let cmdpVaultLoading = false;
+  let cmdpPromptFormOpen = false;
+  let lastCapturedPromptText = '';
+  let lastCapturedPromptTs = 0;
+  let exportOpen = false;
+  let exportMode = 'clean'; // 'clean' | 'full' | 'handoff'
+  let exportRedact = true;
+  let exportConvId = '';
+  let exportData = null;
+  let exportLoading = false;
+  let exportSaving = false;
+  let exportFetchSeq = 0;
+  let gitOpen = false;
+  let gitTab = 'diff'; // 'diff' | 'snapshots'
+  let gitCwd = '';
+  let gitStatusData = null;
+  let gitStatusLoading = false;
+  let gitStatusSeq = 0;
+  let gitSelectedFile = '';
+  let gitDiffPatch = '';
+  let gitDiffTruncated = false;
+  let gitDiffLoading = false;
+  let gitSnapshots = [];
+  let gitSnapLoading = false;
+  let gitUndoBackupSha = '';
+  let gitUndoFromSha = '';
+  let gitUndoFiles = [];
+  let streeData = null;
+  let streeLoading = false;
+  let streeSeq = 0;
+  let streeLastLoadedAt = 0;
+  const streeNativeTitles = new Map();
+  let subfeedOpen = false;
+  let subfeedConvId = '';
+  let subfeedTitle = '';
+  let subfeedData = null;
+  let subfeedLoading = false;
+  let subfeedSeq = 0;
+  let subfeedAutoTimer = null;
+  let streePickOpen = false;
+  let streePickTargetId = '';
+  let streePickMode = 'parent'; // 'parent' | 'alias'
+  let streePickQuery = '';
+  let attentionState = 'IDLE'; // 'IDLE' | 'RUNNING' | 'WAITING_APPROVAL' | 'COMPLETED'
+  let attentionRunStartAt = 0;
+  let attentionWaitingSince = 0;
+  let attentionStopGoneSince = 0;
+  let attentionPrevWaitingCard = false;
+  let attentionWaitingSettled = false;
+  let attentionNotifiedForRun = false;
+  let attentionApprovalNotified = false;
+  let attentionTicker = null;
+  let attentionAudioCtx = null;
   let effortCardOpen = false;
   let effortSwitching = false;
   let effortDragging = false;
@@ -949,6 +1064,8 @@ export function buildRuntimeScript(initialConfig = {}) {
   let lastInlineTelSig = '';
   let lastInlineEffSig = '';
   let lastCtxStripSig = '';
+  let lastVialBtnSig = '';
+  let lastTopPillSig = '';
 
   const EFFORT_LEVELS = [
     { key: 'low', label: '低', en: 'Low', desc: '毫秒级响应 · 轻快日常任务', pct: 25, bars: 1, aliases: ['low', '低', 'minimal', '最简'] },
@@ -956,6 +1073,281 @@ export function buildRuntimeScript(initialConfig = {}) {
     { key: 'high', label: '高', en: 'High', desc: '深度代码分析与复杂排障', pct: 75, bars: 3, aliases: ['high', '高'] },
     { key: 'extra-high', label: '极高', en: 'Extra', desc: '极限推理算力 · 系统架构与攻坚', pct: 100, bars: 4, aliases: ['extra high', 'xhigh', 'extra', '极高'] },
   ];
+
+  const OFFICIAL_QUOTA_KEY = 'agy_theme_suite_official_quota_v1';
+  let officialQuotaAnchor = null;
+  let officialQuotaRetryTimer = null;
+
+  function loadOfficialQuotaAnchor() {
+    try {
+      const raw = localStorage.getItem(OFFICIAL_QUOTA_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveOfficialQuotaAnchor(next) {
+    officialQuotaAnchor = next;
+    try {
+      if (next) localStorage.setItem(OFFICIAL_QUOTA_KEY, JSON.stringify(next));
+      else localStorage.removeItem(OFFICIAL_QUOTA_KEY);
+    } catch (_) {}
+  }
+
+  officialQuotaAnchor = loadOfficialQuotaAnchor();
+
+  function formatCountdownMs(ms) {
+    const safe = Math.max(0, Number(ms) || 0);
+    if (safe < 60000) return '<1m';
+    const totalMin = Math.floor(safe / 60000);
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    if (days > 0) return days + 'd ' + hours + 'h';
+    if (hours > 0) return hours + 'h ' + mins + 'm';
+    return mins + 'm';
+  }
+
+  function parseDurationTextToMs(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return 0;
+    if (/<\\s*1\\s*(?:m|min|分钟)/i.test(s)) return 60000;
+    let totalMs = 0;
+    const dM = s.match(/(\\d+)\\s*(?:天|days?|d\\b)/i);
+    const hM = s.match(/(\\d+)\\s*(?:小时|hours?|hrs?|h\\b)/i);
+    const mM = s.match(/(\\d+)\\s*(?:分钟|mins?|minutes?|m\\b)/i);
+    if (dM) totalMs += Number(dM[1]) * 86400000;
+    if (hM) totalMs += Number(hM[1]) * 3600000;
+    if (mM) totalMs += Number(mM[1]) * 60000;
+    return totalMs;
+  }
+
+  function parseQuotaSectionBlock(secText) {
+    if (!secText) return null;
+    const wRe = /(?:每周额度|Weekly\\s+limit)/i;
+    const hRe = /(?:5\\s*小时额度|5h\\s+limit|5-hour\\s+limit)/i;
+    const wM = wRe.exec(secText);
+    const hM = hRe.exec(secText);
+    const sliceSegment = (match, otherMatch) => {
+      if (!match) return '';
+      const end = (otherMatch && otherMatch.index > match.index)
+        ? Math.min(otherMatch.index, match.index + 240)
+        : (match.index + 240);
+      return secText.slice(match.index, end);
+    };
+    const extractItem = (seg) => {
+      if (!seg) return null;
+      const pctMatch = seg.match(/(?:剩余\\s*(\\d{1,3})%|(\\d{1,3})%\\s*(?:left|剩余))/i);
+      if (!pctMatch) return null;
+      const pct = Math.min(100, Math.max(0, Number(pctMatch[1] || pctMatch[2])));
+      const resetMatch = seg.match(/(?:重置倒计时\\s*[:：]|Resets\\s+in)\\s*([^\\r\\n%]{2,48})/i);
+      const resetMs = resetMatch ? parseDurationTextToMs(resetMatch[1]) : 0;
+      return { pct, resetMs };
+    };
+    const weekly = extractItem(sliceSegment(wM, hM));
+    const fiveH = extractItem(sliceSegment(hM, wM));
+    if (!weekly && !fiveH) return null;
+    return { weekly, fiveH };
+  }
+
+  function parseOfficialQuotaText(rawText) {
+    const text = String(rawText || '').replace(/\\r\\n/g, '\\n');
+    if (!text) return null;
+    const gemIdx = text.search(/(?:Gemini\\s*模型额度|Gemini\\s+Models)/i);
+    const claIdx = text.search(/(?:Claude\\s*(?:与|&|and)\\s*GPT\\s*模型额度|Claude\\s*(?:&|and)\\s*GPT\\s+Models|Claude\\s+Models)/i);
+    if (gemIdx < 0 && claIdx < 0) return null;
+    let gemBlock = '';
+    let claBlock = '';
+    if (gemIdx >= 0 && claIdx >= 0) {
+      if (gemIdx < claIdx) {
+        gemBlock = text.slice(gemIdx, claIdx);
+        claBlock = text.slice(claIdx);
+      } else {
+        claBlock = text.slice(claIdx, gemIdx);
+        gemBlock = text.slice(gemIdx);
+      }
+    } else if (gemIdx >= 0) {
+      gemBlock = text.slice(gemIdx);
+    } else {
+      claBlock = text.slice(claIdx);
+    }
+    const gemini = parseQuotaSectionBlock(gemBlock);
+    const claude = parseQuotaSectionBlock(claBlock);
+    if (!gemini && !claude) return null;
+    return { gemini, claude };
+  }
+
+  function scanOfficialUsagePopover() {
+    // 纯被动读取页面已渲染的官方「用量统计」弹层文本（绝不发送任何私有 RPC），且在加载转圈未消失前跳过以防采样旧快照
+    try {
+      const candidates = document.querySelectorAll('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper], [class*="popover"], [class*="floating"], div[style*="position: fixed"], div[style*="z-index"]');
+      let matchedEl = null;
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (!el || el.closest('#' + HOST_ID) || el.getClientRects().length === 0) continue;
+        const txt = String(el.textContent || '');
+        if (txt.length < 24 || txt.length > 1800) continue;
+        if (!/(?:用量统计|Usage)/i.test(txt)) continue;
+        if (!/(?:Gemini\\s*模型额度|Gemini\\s+Models)/i.test(txt)) continue;
+        if (!/(?:5\\s*小时额度|5h\\s+limit|每周额度|Weekly\\s+limit)/i.test(txt)) continue;
+        // 尽量选取最内层包含完整区块的弹层容器
+        if (!matchedEl || txt.length < String(matchedEl.textContent || '').length) {
+          matchedEl = el;
+        }
+      }
+      if (!matchedEl) return false;
+
+      // 关键防跳变护栏：若右上角官方加载转圈仍在旋转，延后 700ms 待其加载完毕再锚定
+      const hasSpinner = Boolean(
+        matchedEl.querySelector('.animate-spin, [class*="animate-spin"], [role="progressbar"], [data-testid*="loading"], [data-testid*="spinner"]')
+      );
+      if (hasSpinner) {
+        if (!officialQuotaRetryTimer) {
+          officialQuotaRetryTimer = setTimeout(() => {
+            officialQuotaRetryTimer = null;
+            scanOfficialUsagePopover();
+          }, 700);
+        }
+        return false;
+      }
+
+      const parsed = parseOfficialQuotaText(matchedEl.textContent || '');
+      if (!parsed) return false;
+
+      const now = Date.now();
+      const pools = Array.isArray(telemetry.pools) ? telemetry.pools : [];
+      const gemPool = pools.find((p) => p.id === 'geminiPro') || {};
+      const claPool = pools.find((p) => p.id === 'claude') || {};
+      const prev = officialQuotaAnchor || {};
+
+      const buildSlot = (item, baseWeighted, prevSlot) => {
+        if (!item) return prevSlot || null;
+        return {
+          pct: item.pct,
+          resetAtMs: item.resetMs > 0 ? (now + item.resetMs) : 0,
+          syncedAtMs: now,
+          baseWeighted: Number(baseWeighted) || 0,
+        };
+      };
+
+      const nextAnchor = {
+        syncedAtMs: now,
+        gemini: {
+          fiveH: buildSlot(parsed.gemini && parsed.gemini.fiveH, gemPool.weightedTokens5h, prev.gemini && prev.gemini.fiveH),
+          weekly: buildSlot(parsed.gemini && parsed.gemini.weekly, gemPool.weightedTokens7d, prev.gemini && prev.gemini.weekly),
+        },
+        claude: {
+          fiveH: buildSlot(parsed.claude && parsed.claude.fiveH, claPool.weightedTokens5h, prev.claude && prev.claude.fiveH),
+          weekly: buildSlot(parsed.claude && parsed.claude.weekly, claPool.weightedTokens7d, prev.claude && prev.claude.weekly),
+        },
+      };
+
+      const prevSig = prev ? JSON.stringify({
+        g5: prev.gemini?.fiveH?.pct, g7: prev.gemini?.weekly?.pct,
+        c5: prev.claude?.fiveH?.pct, c7: prev.claude?.weekly?.pct,
+      }) : '';
+      const nextSig = JSON.stringify({
+        g5: nextAnchor.gemini?.fiveH?.pct, g7: nextAnchor.gemini?.weekly?.pct,
+        c5: nextAnchor.claude?.fiveH?.pct, c7: nextAnchor.claude?.weekly?.pct,
+      });
+
+      saveOfficialQuotaAnchor(nextAnchor);
+      renderVial();
+      syncComposerInlineWidgets();
+      if (prevSig !== nextSig && (!prev.syncedAtMs || now - prev.syncedAtMs > 15000)) {
+        const g5 = nextAnchor.gemini?.fiveH?.pct;
+        const g7 = nextAnchor.gemini?.weekly?.pct;
+        if (typeof g5 === 'number' || typeof g7 === 'number') {
+          showToast('已与官方用量自动对齐（5h ' + (g5 ?? '--') + '% · 周 ' + (g7 ?? '--') + '%）');
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getCalibratedQuotaView(tel) {
+    const rawPools = Array.isArray(tel.pools) ? tel.pools : [];
+    const anchor = officialQuotaAnchor;
+    const now = Date.now();
+    let anyCalibrated = false;
+    let latestSyncMs = 0;
+
+    const applySlot = (slot, currentWeighted, budget, fallbackPct, fallbackReset) => {
+      if (!slot || typeof slot.pct !== 'number' || !slot.syncedAtMs) {
+        return { pct: fallbackPct, resetText: fallbackReset, calibrated: false };
+      }
+      // 超过 7 天未同步自动失效
+      if (now - slot.syncedAtMs > 7 * 86400000) {
+        return { pct: fallbackPct, resetText: fallbackReset, calibrated: false };
+      }
+      // 到达官方重置时间后自动归零刷新
+      if (slot.resetAtMs > 0 && now >= slot.resetAtMs) {
+        return { pct: 100, resetText: 'READY', calibrated: false };
+      }
+      const deltaW = Math.max(0, (Number(currentWeighted) || 0) - (Number(slot.baseWeighted) || 0));
+      const safeBudget = Math.max(1_000_000, Number(budget) || 7_600_000);
+      const deltaPct = Math.round((deltaW / safeBudget) * 100);
+      const effPct = Math.max(0, Math.min(100, slot.pct - deltaPct));
+      const effReset = slot.resetAtMs > now
+        ? formatCountdownMs(slot.resetAtMs - now)
+        : (effPct >= 100 ? 'READY' : fallbackReset);
+      anyCalibrated = true;
+      if (slot.syncedAtMs > latestSyncMs) latestSyncMs = slot.syncedAtMs;
+      return { pct: effPct, resetText: effReset, calibrated: true };
+    };
+
+    const pools = rawPools.map((p) => {
+      const slotGroup = p.id === 'geminiPro' ? (anchor && anchor.gemini) : (p.id === 'claude' ? (anchor && anchor.claude) : null);
+      if (!slotGroup) return p;
+      const r5 = applySlot(slotGroup.fiveH, p.weightedTokens5h, p.softTokenBudget || 7_600_000, p.remainingPct ?? 100, p.resetText || 'READY');
+      const r7 = applySlot(slotGroup.weekly, p.weightedTokens7d, p.weeklySoftTokenBudget || 48_000_000, p.remainingPct7d ?? 100, p.resetText7d || 'READY');
+      return Object.assign({}, p, {
+        remainingPct: r5.pct,
+        resetText: r5.resetText,
+        remainingPct7d: r7.pct,
+        resetText7d: r7.resetText,
+        calibrated5h: r5.calibrated,
+        calibrated7d: r7.calibrated,
+      });
+    });
+
+    // 周汇总严格取各池最低余量（瓶颈池），绝不跨池分母摊薄
+    let bottleneck = null;
+    for (const p of pools) {
+      const active = (p.calls7d || 0) > 0 || p.calibrated7d;
+      if (!active) continue;
+      if (!bottleneck || p.remainingPct7d < bottleneck.remainingPct7d) {
+        bottleneck = p;
+      }
+    }
+    const rawWeekly = tel.weekly || { remainingPct: 100, usedTokens7d: 0, calls7d: 0, resetText: 'READY' };
+    const weekly = Object.assign({}, rawWeekly, bottleneck ? {
+      remainingPct: bottleneck.remainingPct7d,
+      resetText: bottleneck.resetText7d || rawWeekly.resetText || 'READY',
+      bottleneckPoolId: bottleneck.id,
+      bottleneckLabel: bottleneck.label,
+      calibrated: Boolean(bottleneck.calibrated7d),
+    } : {});
+
+    const activeModelRaw = String((readNativeModelEffort().modelName || '') + ' ' + (tel.model || '')).toLowerCase();
+    let activePoolId = 'geminiPro';
+    if (/claude|\\bgpt\\b|\\bfable\\b/.test(activeModelRaw)) activePoolId = 'claude';
+    else if (/flash|hydrogen|lite/.test(activeModelRaw)) activePoolId = 'geminiFlash';
+    const resolvedPrimaryPool = pools.find((p) => p.id === activePoolId) || pools[0] || { remainingPct: 100, resetText: 'READY' };
+
+    return {
+      pools,
+      primaryPool: resolvedPrimaryPool,
+      weekly,
+      calibrated: anyCalibrated,
+      syncedAtMs: latestSyncMs,
+    };
+  }
 
   function extractConversationId() {
     try {
@@ -1189,6 +1581,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (target.id === HOST_ID) continue;
       if (target.nodeType === 1 && target.closest && (target.closest('#' + HOST_ID) || target.closest('[data-agy-injected]'))) continue;
       if (target.nodeType === 3 && target.parentElement && target.parentElement.closest && (target.parentElement.closest('#' + HOST_ID) || target.parentElement.closest('[data-agy-injected]'))) continue;
+      // 跳过输入框编辑器内部的纯打字变更，避免每次敲击触发 300ms 整页巡检与液位药丸重绘
+      const editHost = target.nodeType === 1 ? target : target.parentElement;
+      if (editHost && editHost.closest && editHost.closest('.surface-composer-card [contenteditable="true"], .surface-composer-card textarea')) continue;
 
       if (m.type === 'childList') {
         if (target.nodeType === 1 && target.closest && target.closest('[data-testid="title-menu-bar"]')) {
@@ -1297,6 +1692,9 @@ export function buildRuntimeScript(initialConfig = {}) {
           syncReadingLayout();
         }
         syncPromptTimeline();
+        tickAttentionState();
+        scanOfficialUsagePopover();
+        syncSidebarTreeUI();
       }, 300);
     }
   });
@@ -1500,6 +1898,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       html.classList.toggle('dark', ORIG_META.hadDark);
       html.classList.toggle('light', ORIG_META.hadLight);
       cleanupReadingLayout();
+      cleanupSidebarTree();
       syncSilkWavesBackground();
       if (hasNativeBridge()) {
         try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: 'auto' })); } catch (_) {}
@@ -1524,6 +1923,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
     styleEl.textContent = compileThemeCss(state);
     syncReadingLayout();
+    syncSidebarTreeUI();
     syncSilkWavesBackground();
     if (hasNativeBridge()) {
       try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: theme.mode })); } catch (_) {}
@@ -1923,7 +2323,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       outline: none;
       transition: border-color 140ms ease;
     }
-    .font-input:focus { border-color: var(--d-accent); }
+    .font-input:focus,
+    .font-input:focus-visible { border-color: var(--d-accent); outline: none; }
     .font-input::placeholder { color: var(--d-muted); opacity: 0.72; }
 
     .head {
@@ -2114,6 +2515,18 @@ export function buildRuntimeScript(initialConfig = {}) {
     .chip-toggle.on .chip-dot {
       background: var(--d-accent);
       box-shadow: 0 0 7px var(--d-accent);
+    }
+    .chip-arrow {
+      font-size: 13.5px;
+      line-height: 1;
+      color: var(--d-muted);
+      opacity: 0.76;
+      flex-shrink: 0;
+      transition: transform 140ms ease, color 140ms ease;
+    }
+    .chip-toggle:hover .chip-arrow {
+      color: var(--d-accent);
+      transform: translateX(1.5px);
     }
     .acc-ico {
       width: 22px;
@@ -2354,6 +2767,18 @@ export function buildRuntimeScript(initialConfig = {}) {
   const topBarCluster = document.createElement('div');
   topBarCluster.className = 'top-bar-cluster';
 
+  const topCmdPill = document.createElement('button');
+  topCmdPill.type = 'button';
+  topCmdPill.className = 'top-quick-pill';
+  topCmdPill.title = '打开全能命令面板（Alt+K · 指令 / ? 搜会话 / > Prompt 库）';
+  topCmdPill.innerHTML = uiIcon('search', 11) + '<span>命令</span><span class="top-quota-muted">Alt+K</span>';
+
+  const topGitPill = document.createElement('button');
+  topGitPill.type = 'button';
+  topGitPill.className = 'top-quick-pill';
+  topGitPill.title = '打开工作区 Git 改动审查与悬空快照回退抽屉';
+  topGitPill.innerHTML = uiIcon('gitBranch', 11) + '<span>Git</span>';
+
   const topQuotaPill = document.createElement('button');
   topQuotaPill.type = 'button';
   topQuotaPill.className = 'top-quota-pill';
@@ -2364,6 +2789,8 @@ export function buildRuntimeScript(initialConfig = {}) {
   topThemePill.className = 'top-theme-pill hidden';
   topThemePill.title = '展开美化汉化控制面板（Alt+Shift+T）';
 
+  topBarCluster.appendChild(topCmdPill);
+  topBarCluster.appendChild(topGitPill);
   topBarCluster.appendChild(topQuotaPill);
   topBarCluster.appendChild(topThemePill);
   shadow.appendChild(topBarCluster);
@@ -2426,6 +2853,41 @@ export function buildRuntimeScript(initialConfig = {}) {
       '</div>' +
     '</div>';
   shadow.appendChild(previewBackdrop);
+
+  const cmdpBackdrop = document.createElement('div');
+  cmdpBackdrop.className = 'cmdp-backdrop';
+  cmdpBackdrop.setAttribute('role', 'dialog');
+  cmdpBackdrop.setAttribute('aria-modal', 'true');
+  cmdpBackdrop.setAttribute('aria-label', '全能命令面板');
+  shadow.appendChild(cmdpBackdrop);
+
+  const exportBackdrop = document.createElement('div');
+  exportBackdrop.className = 'export-backdrop';
+  exportBackdrop.setAttribute('role', 'dialog');
+  exportBackdrop.setAttribute('aria-modal', 'true');
+  exportBackdrop.setAttribute('aria-label', '导出会话与交接摘要');
+  shadow.appendChild(exportBackdrop);
+
+  const gitBackdrop = document.createElement('div');
+  gitBackdrop.className = 'git-backdrop';
+  gitBackdrop.setAttribute('role', 'dialog');
+  gitBackdrop.setAttribute('aria-modal', 'true');
+  gitBackdrop.setAttribute('aria-label', 'Git 改动审查与安全快照');
+  shadow.appendChild(gitBackdrop);
+
+  const subfeedBackdrop = document.createElement('div');
+  subfeedBackdrop.className = 'subfeed-backdrop';
+  subfeedBackdrop.setAttribute('role', 'dialog');
+  subfeedBackdrop.setAttribute('aria-modal', 'true');
+  subfeedBackdrop.setAttribute('aria-label', '子会话分屏实时追踪');
+  shadow.appendChild(subfeedBackdrop);
+
+  const streePickBackdrop = document.createElement('div');
+  streePickBackdrop.className = 'stree-pick-backdrop';
+  streePickBackdrop.setAttribute('role', 'dialog');
+  streePickBackdrop.setAttribute('aria-modal', 'true');
+  streePickBackdrop.setAttribute('aria-label', '设置父会话或本地别名');
+  shadow.appendChild(streePickBackdrop);
 
   const toastEl = document.createElement('div');
   toastEl.className = 'toast';
@@ -2847,6 +3309,9 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (document.visibilityState === 'visible') {
       if (state.showVial) refreshRemoteTelemetry(true);
       if (state.theme !== 'native' && !isReadingLayoutBound()) syncReadingLayout();
+      onWindowFocusAttention();
+    } else {
+      tickAttentionState();
     }
   }
 
@@ -3095,6 +3560,21 @@ export function buildRuntimeScript(initialConfig = {}) {
         items.push('<button type="button" class="ctx-item" data-ctx="translate-selection">' + uiIcon('globe', 14) + '<span>译为中文对照</span></button>');
       }
       items.push('<button type="button" class="ctx-item" data-ctx="open-brain">' + uiIcon('folder', 14) + '<span>打开会话轨迹目录</span></button>');
+    } else if (ctxData.kind === 'stree-fallback') {
+      headText = ctxData.title || '会话树节点操作';
+      headTitle = ctxData.convId || '';
+      if (!ctxData.isSubagent) {
+        items.push('<button type="button" class="ctx-item primary" data-ctx="stree-open">' + uiIcon('layers', 14) + '<span>打开此对话</span></button>');
+      }
+      items.push('<button type="button" class="ctx-item" data-ctx="stree-feed">' + uiIcon('sparkles', 14) + '<span>右侧分屏预览轨迹</span></button>');
+      if (!ctxData.isSubagent) {
+        items.push('<button type="button" class="ctx-item" data-ctx="stree-parent">' + uiIcon('gitBranch', 14) + '<span>设为子会话 / 调整层级</span></button>');
+      }
+      items.push(
+        '<button type="button" class="ctx-item" data-ctx="stree-alias">' + uiIcon('file', 14) + '<span>设置本地显示别名</span></button>',
+        '<button type="button" class="ctx-item" data-ctx="stree-export">' + uiIcon('download', 14) + '<span>导出 Markdown / 交接摘要</span></button>',
+        '<button type="button" class="ctx-item" data-ctx="stree-copy-id">' + uiIcon('copy', 14) + '<span>复制对话 ID</span></button>'
+      );
     } else if (ctxData.kind === 'chat') {
       headText = '会话快捷操作';
       headTitle = 'Antigravity 增强右键菜单';
@@ -3185,6 +3665,19 @@ export function buildRuntimeScript(initialConfig = {}) {
       renderDock();
     } else if (act === 'open-effort') {
       toggleEffortCard();
+    } else if (act === 'stree-open' && ctx.convId) {
+      navigateToConversation(ctx.convId);
+      setTimeout(() => syncSidebarTreeUI(), 180);
+    } else if (act === 'stree-feed' && ctx.convId) {
+      openSubsessionFeedDrawer(ctx.convId, ctx.title || ctx.convId);
+    } else if (act === 'stree-parent' && ctx.convId) {
+      openStreePickerModal(ctx.convId, 'parent');
+    } else if (act === 'stree-alias' && ctx.convId) {
+      openStreePickerModal(ctx.convId, 'alias');
+    } else if (act === 'stree-export' && ctx.convId) {
+      openExportModal(ctx.convId);
+    } else if (act === 'stree-copy-id' && ctx.convId) {
+      copyPlainText(ctx.convId, '已复制对话 ID');
     }
   });
 
@@ -3192,7 +3685,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     const rawTarget = e.target;
     const targetEl = rawTarget && (rawTarget.nodeType === 1 ? rawTarget : rawTarget.parentElement);
     if (!targetEl) return;
-    if (targetEl.closest && targetEl.closest('#' + HOST_ID)) return;
+    if (targetEl.closest && (targetEl.closest('#' + HOST_ID) || targetEl.closest('[data-agy-injected="sidebar-tree-view"]'))) return;
 
     // 保留输入框、终端与代码编辑器的原版右键（复制/剪切/粘贴）不干扰
     if (targetEl.closest('input, textarea, [contenteditable="true"], .monaco-editor, .xterm')) {
@@ -3397,7 +3890,10 @@ export function buildRuntimeScript(initialConfig = {}) {
         : (telemetry.source === 'transcript'
             ? ('缓存命中 <strong>' + telemetry.cacheHitPct.toFixed(1) + '%</strong>')
             : ('上下文估算'));
-      const telSig = tpsTxt + '|' + cacheTxt + '|' + pct + '|' + (telemetry.isStreaming ? '1' : '0') + '|' + (isCompacted ? '1' : '0');
+      const isLightMode = Boolean(PAYLOAD.themes[state.theme] && PAYLOAD.themes[state.theme].mode === 'light');
+      const warnTone = isLightMode ? '#D97706' : '#FFE39A';
+      const critTone = isLightMode ? '#E11D48' : '#FF9AA8';
+      const telSig = state.theme + '|' + tpsTxt + '|' + cacheTxt + '|' + pct + '|' + (telemetry.isStreaming ? '1' : '0') + '|' + (isCompacted ? '1' : '0');
 
       let telBtn = rightGroup.querySelector('[data-agy-injected="composer-telemetry"]');
       if (!telBtn) {
@@ -3410,8 +3906,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         telBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          panelOpen = false;
-          effortCardOpen = false;
+          closeFloatingOverlays('vial');
           vialCardOpen = !vialCardOpen;
           if (vialCardOpen) refreshRemoteTelemetry();
           renderDock();
@@ -3424,7 +3919,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         const ringR = 5.5;
         const ringC = 2 * Math.PI * ringR;
         const dashOffset = (ringC * (1 - pct / 100)).toFixed(2);
-        const ringStroke = isCompacted ? '#34D399' : (pct >= 80 ? '#FF9AA8' : (pct >= 55 ? '#FFE39A' : '#60A5FA'));
+        const ringStroke = isCompacted ? '#34D399' : (pct >= 80 ? critTone : (pct >= 55 ? warnTone : '#60A5FA'));
         telBtn.innerHTML =
           '<span class="agy-tel-tps">' + tpsTxt + '</span>' +
           '<span class="agy-tel-dot agy-tel-sep1">·</span>' +
@@ -3459,8 +3954,7 @@ export function buildRuntimeScript(initialConfig = {}) {
               triggerQuickCompact();
               return;
             }
-            panelOpen = false;
-            effortCardOpen = false;
+            closeFloatingOverlays('vial');
             vialCardOpen = !vialCardOpen;
             if (vialCardOpen) refreshRemoteTelemetry();
             renderDock();
@@ -3470,16 +3964,16 @@ export function buildRuntimeScript(initialConfig = {}) {
         }
         const pctExact = Math.min(100, Math.max(0, Number(telemetry.pct) || 0));
         const usedStr = formatCompactNum(telemetry.estTokens);
-        const primaryPool = (telemetry.pools && telemetry.pools[0]) || { remainingPct: 100 };
+        const primaryPool = getCalibratedQuotaView(telemetry).primaryPool || { remainingPct: 100 };
         const bd = telemetry.breakdown || { system: 0, conversation: telemetry.estTokens, tools: 0 };
         const maxWin = 512000;
         const sysW = Math.min(100, (bd.system / maxWin) * 100);
         const convW = Math.min(100 - sysW, (bd.conversation / maxWin) * 100);
         const toolW = Math.min(100 - sysW - convW, (bd.tools / maxWin) * 100);
-        const stripSig = usedStr + '|' + pctExact.toFixed(1) + '|' + telemetry.cacheHitPct.toFixed(1) + '|' + primaryPool.remainingPct + '|' + telemetry.source + '|' + (isCompacted ? ('C:' + telemetry.compactedFromTokens) : 'N');
+        const stripSig = state.theme + '|' + (primaryPool.id || '') + '|' + usedStr + '|' + pctExact.toFixed(1) + '|' + telemetry.cacheHitPct.toFixed(1) + '|' + primaryPool.remainingPct + '|' + telemetry.source + '|' + (isCompacted ? ('C:' + telemetry.compactedFromTokens) : 'N');
         if (stripSig !== lastCtxStripSig) {
           lastCtxStripSig = stripSig;
-          const dotColor = isCompacted ? '#34D399' : (pctExact >= 80 ? '#FF9AA8' : (pctExact >= 55 ? '#FFE39A' : '#60A5FA'));
+          const dotColor = isCompacted ? '#34D399' : (pctExact >= 80 ? critTone : (pctExact >= 55 ? warnTone : '#60A5FA'));
           const compactFromStr = telemetry.compactedFromTokens > 0 ? formatCompactNum(telemetry.compactedFromTokens) : '';
           const rightInfo = isCompacted
             ? ('<span class="agy-ctx-compacted">' + (compactFromStr ? ('已从 ' + compactFromStr + ' 压缩 · 下轮刷新精确值') : '上下文已压缩 · 下轮刷新精确值') + '</span>')
@@ -3528,8 +4022,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   function toggleEffortCard(anchorEl) {
-    panelOpen = false;
-    vialCardOpen = false;
+    closeFloatingOverlays('effort');
     effortCardOpen = !effortCardOpen;
     if (effortCardOpen) {
       positionEffortCard(anchorEl);
@@ -3808,6 +4301,2870 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
   });
 
+  // ---------------- v4.0 效率增强包核心引擎（F1 命令面板与微操 / F2 后台提醒 / F3 检索与 Prompt 库 / F4 占用透视 / F5 导出 / F6 Git 审查与快照） ----------------
+  function getActiveChatPane() {
+    if (readingPaneEl && document.contains(readingPaneEl)) return readingPaneEl;
+    const composer = document.querySelector('.surface-composer-card');
+    if (composer) {
+      let cur = composer;
+      for (let i = 0; i < 10 && cur && cur !== document.body; i++) {
+        const mw = getComputedStyle(cur).maxWidth;
+        if (cur.getAttribute('data-agy-chat-col') === '1' || (mw && mw !== 'none' && parseFloat(mw) >= 560)) {
+          if (cur.parentElement && cur.parentElement.parentElement) {
+            return cur.parentElement.parentElement;
+          }
+        }
+        cur = cur.parentElement;
+      }
+      return composer.closest('.agy-inset-shell') || composer.parentElement;
+    }
+    return null;
+  }
+
+  function getActiveChatViewport() {
+    const pane = getActiveChatPane();
+    if (!pane) return null;
+    const vp = pane.querySelector('[data-testid="autoscroll-viewport"]');
+    if (vp && !vp.closest('#' + HOST_ID)) return vp;
+    return pane;
+  }
+
+  function getActivePromptBubbles() {
+    const vp = getActiveChatViewport();
+    if (!vp) return [];
+    return Array.from(vp.querySelectorAll('[data-testid="user-message-bubble"], .agy-user-bubble'))
+      .filter((el) => !el.closest('#' + HOST_ID) && el.offsetParent !== null);
+  }
+
+  function flashHighlightElement(el) {
+    if (!el || !document.contains(el)) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('agy-jump-highlight');
+    void el.offsetWidth;
+    el.classList.add('agy-jump-highlight');
+    setTimeout(() => {
+      try { el.classList.remove('agy-jump-highlight'); } catch (_) {}
+    }, 950);
+  }
+
+  function scrollToConversationTurn(turnIndex) {
+    const bubbles = getActivePromptBubbles();
+    if (bubbles.length === 0) {
+      showToast('当前对话未检测到可定位的提问节点');
+      return;
+    }
+    const idx = Math.max(0, Math.min(bubbles.length - 1, (Number(turnIndex) || 1) - 1));
+    flashHighlightElement(bubbles[idx]);
+    showToast('已定位至第 ' + (idx + 1) + ' 轮附近');
+  }
+
+  function jumpPromptStep(delta) {
+    const bubbles = getActivePromptBubbles();
+    if (bubbles.length === 0) {
+      showToast('当前对话暂无可跳转的用户提问');
+      return;
+    }
+    const targetY = window.innerHeight * 0.34;
+    let curIdx = bubbles.length - 1;
+    let bestDist = Infinity;
+    for (let i = 0; i < bubbles.length; i++) {
+      const d = Math.abs(bubbles[i].getBoundingClientRect().top - targetY);
+      if (d < bestDist) {
+        bestDist = d;
+        curIdx = i;
+      }
+    }
+    const nextIdx = Math.max(0, Math.min(bubbles.length - 1, curIdx + (delta < 0 ? -1 : 1)));
+    flashHighlightElement(bubbles[nextIdx]);
+    showToast('第 ' + (nextIdx + 1) + ' / ' + bubbles.length + ' 条提问');
+  }
+
+  function toggleAllThinkingBlocks() {
+    const vp = getActiveChatViewport();
+    if (!vp) {
+      showToast('未检测到当前活动对话区域');
+      return 0;
+    }
+    const btnRe = /(Show thinking|Hide thinking|Thought for|展开思考|收起思考|已思考|steps|步骤|Explored|已查阅|Analyzed|已分析|Edited|已编辑|Show plan|查看计划|Worked for|已耗时)/i;
+    const allBtns = Array.from(vp.querySelectorAll('button')).filter((btn) => {
+      if (btn.closest('#' + HOST_ID) || btn.closest('.surface-composer-card')) return false;
+      if (btn.classList.contains('agy-code-fold-btn') || btn.classList.contains('agy-code-fold-bottom')) return false;
+      if (btn.offsetParent === null) return false;
+      const ariaExp = btn.getAttribute('aria-expanded');
+      const txt = (btn.textContent || '').trim();
+      if (ariaExp === 'true' || ariaExp === 'false') {
+        return txt.length <= 120 && (btnRe.test(txt) || Boolean(btn.closest('[data-testid*="thought"], [data-testid*="thinking"], [data-testid*="step"], [data-testid*="tool"]')));
+      }
+      return txt.length > 0 && txt.length <= 90 && btnRe.test(txt);
+    });
+
+    const detailsEls = Array.from(vp.querySelectorAll('details')).filter((d) => !d.closest('#' + HOST_ID) && d.offsetParent !== null);
+
+    // 限制单批最多操作视口附近 80 个节点，避免超长会话卡顿
+    const midY = window.innerHeight * 0.5;
+    allBtns.sort((a, b) => Math.abs(a.getBoundingClientRect().top - midY) - Math.abs(b.getBoundingClientRect().top - midY));
+    const targetBtns = allBtns.slice(0, 80);
+    const targetDetails = detailsEls.slice(0, 80);
+
+    if (targetBtns.length === 0 && targetDetails.length === 0) {
+      showToast('当前对话未检测到可折叠的思考或工具步骤块');
+      return 0;
+    }
+
+    const isBtnExpanded = (btn) => {
+      const a = btn.getAttribute('aria-expanded');
+      if (a === 'true') return true;
+      if (a === 'false') return false;
+      const t = (btn.textContent || '').trim();
+      if (/Hide|收起/i.test(t)) return true;
+      if (/Show|展开/i.test(t)) return false;
+      return false;
+    };
+
+    let expandedCnt = 0;
+    for (const b of targetBtns) if (isBtnExpanded(b)) expandedCnt++;
+    for (const d of targetDetails) if (d.open) expandedCnt++;
+    const total = targetBtns.length + targetDetails.length;
+    const shouldCollapse = expandedCnt >= Math.ceil(total / 2) && expandedCnt > 0;
+
+    let changed = 0;
+    for (const b of targetBtns) {
+      const exp = isBtnExpanded(b);
+      if (shouldCollapse && exp) {
+        b.click();
+        changed++;
+      } else if (!shouldCollapse && !exp) {
+        b.click();
+        changed++;
+      }
+    }
+    for (const d of targetDetails) {
+      if (shouldCollapse && d.open) {
+        d.open = false;
+        changed++;
+      } else if (!shouldCollapse && !d.open) {
+        d.open = true;
+        changed++;
+      }
+    }
+    if (changed === 0 && targetBtns.length > 0) {
+      for (const b of targetBtns) {
+        b.click();
+        changed++;
+      }
+    }
+    showToast((shouldCollapse ? '已折叠 ' : '已展开 ') + changed + ' 个思考 / 工具步骤块');
+    return changed;
+  }
+
+  function extractCleanNodeText(el) {
+    if (!el) return '';
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('.agy-code-fold-btn, .agy-code-fold-bottom, [data-agy-injected]').forEach((n) => n.remove());
+    return (clone.textContent || '').trim();
+  }
+
+  function copyLastAssistantReply() {
+    const vp = getActiveChatViewport();
+    if (!vp) {
+      showToast('未检测到当前活动对话区域');
+      return false;
+    }
+    const candidates = Array.from(
+      vp.querySelectorAll('[data-testid*="assistant"], [data-testid*="model"], [data-testid*="planner"], [data-testid*="response"], .prose, .markdown-body, article')
+    ).filter((el) => {
+      if (el.closest('#' + HOST_ID) || el.closest('.surface-composer-card')) return false;
+      if (el.closest('[data-testid="user-message-bubble"], .agy-user-bubble')) return false;
+      if (el.offsetParent === null) return false;
+      return true;
+    });
+
+    // 剔除被其它更大候选容器包含的子块，按文档倒序取末条完整回复
+    const topLevel = candidates.filter((el) => !candidates.some((other) => other !== el && other.contains(el)));
+    for (let i = topLevel.length - 1; i >= 0; i--) {
+      const txt = extractCleanNodeText(topLevel[i]);
+      if (txt.length >= 2) {
+        copyPlainText(txt, '已复制最后一条 AI 回复（' + txt.length + ' 字）');
+        return true;
+      }
+    }
+    showToast('当前活动对话中未找到可复制的 AI 回复');
+    return false;
+  }
+
+  function copyLastCodeBlock() {
+    const vp = getActiveChatViewport();
+    if (!vp) {
+      showToast('未检测到当前活动对话区域');
+      return false;
+    }
+    const pres = Array.from(vp.querySelectorAll('pre')).filter((pre) => {
+      if (pre.closest('#' + HOST_ID) || pre.closest('.monaco-editor') || pre.closest('.surface-composer-card')) return false;
+      return pre.offsetParent !== null;
+    });
+    if (pres.length === 0) {
+      showToast('当前活动对话中未找到代码块');
+      return false;
+    }
+    const lastPre = pres[pres.length - 1];
+    const codeEl = lastPre.querySelector('code');
+    const raw = codeEl ? (codeEl.textContent || '') : extractCleanNodeText(lastPre);
+    const cleaned = raw.replace(/\\n$/, '');
+    if (!cleaned.trim()) {
+      showToast('最后一个代码块为空');
+      return false;
+    }
+    const lineCount = cleaned.split('\\n').length;
+    copyPlainText(cleaned, '已复制最后一个代码块（' + lineCount + ' 行）');
+    return true;
+  }
+
+  // ---------------- F3 Prompt 模板写入与静默历史采集 ----------------
+  function getComposerInputEl() {
+    return document.querySelector('.surface-composer-card [contenteditable="true"], .surface-composer-card textarea');
+  }
+
+  function readComposerDraftText(ed) {
+    if (!ed) return '';
+    if (typeof ed.value === 'string') return ed.value.trim();
+    return (ed.textContent || '').trim();
+  }
+
+  async function resolvePromptTemplateVars(rawText) {
+    let out = String(rawText || '');
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    out = out.replace(/\\{\\{\\s*date\\s*\\}\\}/gi, dateStr);
+    if (/\\{\\{\\s*clipboard\\s*\\}\\}/i.test(out)) {
+      let clip = '';
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          clip = await navigator.clipboard.readText();
+        }
+      } catch (_) {}
+      out = out.replace(/\\{\\{\\s*clipboard\\s*\\}\\}/gi, clip || '');
+    }
+    return out;
+  }
+
+  async function insertPromptIntoComposer(rawText) {
+    const resolved = await resolvePromptTemplateVars(rawText);
+    if (!resolved.trim()) return false;
+    const ed = getComposerInputEl();
+    if (!ed) {
+      copyPlainText(resolved, '未找到输入框，已将 Prompt 复制到剪贴板');
+      return false;
+    }
+    try {
+      ed.focus();
+      if (ed.tagName === 'TEXTAREA' || ed.tagName === 'INPUT') {
+        const cur = ed.value || '';
+        const nextVal = cur.trim() ? (cur.replace(/\\s+$/, '') + '\\n' + resolved) : resolved;
+        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ed), 'value')?.set;
+        if (setter) setter.call(ed, nextVal);
+        else ed.value = nextVal;
+        try { ed.setSelectionRange(nextVal.length, nextVal.length); } catch (_) {}
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+        showToast('已填入 Prompt 到输入框');
+        return true;
+      }
+      const existing = (ed.textContent || '').trim();
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(ed);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      const insertStr = existing ? ('\\n' + resolved) : resolved;
+      let okExec = false;
+      try {
+        if (document.execCommand) okExec = document.execCommand('insertText', false, insertStr);
+      } catch (_) {}
+      if (!okExec) {
+        ed.textContent = existing ? (existing + '\\n' + resolved) : resolved;
+        try {
+          ed.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: insertStr }));
+        } catch (_) {
+          ed.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+      showToast('已填入 Prompt 到输入框');
+      return true;
+    } catch (_) {
+      copyPlainText(resolved, '自动写入受限，已复制 Prompt 到剪贴板');
+      return false;
+    }
+  }
+
+  function captureComposerPromptHistory() {
+    if (!hasNativeBridge()) return;
+    const ed = getComposerInputEl();
+    const text = readComposerDraftText(ed);
+    if (!text || text.length < 12) return;
+    const now = Date.now();
+    if (text === lastCapturedPromptText && now - lastCapturedPromptTs < 1500) return;
+    lastCapturedPromptText = text;
+    lastCapturedPromptTs = now;
+    callNativeBridge('prompts-crud', { op: 'record-history', item: { text } }).catch(() => {});
+  }
+
+  function onDocKeyDownCapturePrompt(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#' + HOST_ID)) return;
+    if (target.closest('.surface-composer-card [contenteditable="true"], .surface-composer-card textarea')) {
+      captureComposerPromptHistory();
+    }
+  }
+
+  function onDocClickCapturePrompt(e) {
+    const target = e.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#' + HOST_ID)) return;
+    const sendBtn = target.closest('.surface-composer-card button');
+    if (!sendBtn) return;
+    const tid = String(sendBtn.getAttribute('data-testid') || '');
+    const aria = String(sendBtn.getAttribute('aria-label') || '');
+    const typeAttr = String(sendBtn.getAttribute('type') || '');
+    if (typeAttr === 'submit' || /send|submit/i.test(tid) || /send|发送/i.test(aria)) {
+      captureComposerPromptHistory();
+    }
+  }
+
+  // ---------------- F2 后台任务完成 / 待人工审批智能提醒状态机 ----------------
+  function isAgentRunningNow() {
+    if (document.querySelector('[data-testid="input-cancel-button"]')) return true;
+    const pane = getActiveChatPane();
+    if (!pane) return false;
+    const btns = pane.querySelectorAll('.surface-composer-card button[aria-label], .surface-composer-card button[data-testid]');
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (b.offsetParent === null) continue;
+      const aria = String(b.getAttribute('aria-label') || '');
+      const tid = String(b.getAttribute('data-testid') || '');
+      if (/cancel|stop/i.test(tid) || /stop generating|cancel generation|停止生成|取消生成/i.test(aria)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function detectApprovalCardNow() {
+    const pane = getActiveChatPane();
+    if (!pane) return false;
+    const approveTextRe = /^(Approve|Allow Once|Always Allow|Run Command|Submit Answer|批准|批准执行|本次允许|允许一次|始终允许|允许执行|确认执行|运行命令|提交回答)$/i;
+    const btns = pane.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (b.closest('#' + HOST_ID) || b.closest('.surface-composer-card') || b.closest('pre, code')) continue;
+      if (b.disabled || b.offsetParent === null) continue;
+      const tid = String(b.getAttribute('data-testid') || '');
+      if (/(?:approve|allow-once|always-allow|permission-allow|accept-command|confirm-action|ask-question-submit)/i.test(tid)) return true;
+      const txt = (b.textContent || '').trim();
+      const aria = String(b.getAttribute('aria-label') || '').trim();
+      if ((txt && approveTextRe.test(txt)) || (aria && approveTextRe.test(aria))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function playAttentionChime(kind) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return false;
+      if (!attentionAudioCtx || attentionAudioCtx.state === 'closed') {
+        attentionAudioCtx = new Ctx();
+      }
+      const ctx = attentionAudioCtx;
+      if (ctx.state === 'suspended' && ctx.resume) {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const notes = kind === 'waiting'
+        ? [{ f: 659.25, t: 0, d: 0.11, g: 0.11 }, { f: 659.25, t: 0.14, d: 0.12, g: 0.11 }]
+        : [{ f: 523.25, t: 0, d: 0.11, g: 0.12 }, { f: 783.99, t: 0.105, d: 0.14, g: 0.12 }];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const harmonic = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const hGain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        harmonic.type = 'triangle';
+        harmonic.frequency.setValueAtTime(n.f * 2, now + n.t);
+        gain.gain.setValueAtTime(0.0001, now + n.t);
+        gain.gain.linearRampToValueAtTime(n.g, now + n.t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+        hGain.gain.setValueAtTime(0.0001, now + n.t);
+        hGain.gain.linearRampToValueAtTime(n.g * 0.22, now + n.t + 0.015);
+        hGain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+        osc.connect(gain);
+        harmonic.connect(hGain);
+        gain.connect(ctx.destination);
+        hGain.connect(ctx.destination);
+        osc.start(now + n.t);
+        harmonic.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+        harmonic.stop(now + n.t + n.d + 0.02);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function triggerAttention(kind, elapsedMs, forceTest) {
+    if (!forceTest) {
+      if (!state.attentionEnabled) return;
+      const inBackground = document.visibilityState === 'hidden' || (typeof document.hasFocus === 'function' && !document.hasFocus());
+      if (!inBackground) return;
+    }
+    if (state.attentionSound || forceTest) {
+      playAttentionChime(kind);
+    }
+    if (!forceTest && state.attentionFlash && hasNativeBridge()) {
+      callNativeBridge('notify-attention', { kind, flashTaskbar: true }).catch(() => {});
+    }
+    if (!forceTest && state.attentionNotify && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        const sec = Math.max(1, Math.round((Number(elapsedMs) || 0) / 1000));
+        const title = kind === 'waiting' ? 'Antigravity 等待你的确认' : 'Antigravity 任务已完成';
+        const body = kind === 'waiting'
+          ? '智能体正在等待命令审批或问题回复，点击立即唤起窗口'
+          : ('本轮执行已结束（耗时 ' + sec + ' 秒），点击立即返回查看结果');
+        const notif = new Notification(title, { body, silent: true, tag: 'agy-attention-' + kind });
+        notif.onclick = () => {
+          try { notif.close(); } catch (_) {}
+          if (hasNativeBridge()) callNativeBridge('wake-window', {}).catch(() => {});
+          try { window.focus(); } catch (_) {}
+        };
+      } catch (_) {}
+    }
+  }
+
+  function stopAttentionTicker() {
+    if (attentionTicker) {
+      clearInterval(attentionTicker);
+      attentionTicker = null;
+    }
+  }
+
+  function ensureAttentionTicker() {
+    if (attentionTicker) return;
+    attentionTicker = setInterval(() => {
+      tickAttentionState();
+    }, 500);
+  }
+
+  function tickAttentionState() {
+    if (!state.attentionEnabled) {
+      attentionState = 'IDLE';
+      stopAttentionTicker();
+      return;
+    }
+    const now = Date.now();
+    const running = isAgentRunningNow();
+    const waitingCard = detectApprovalCardNow();
+
+    if (attentionState === 'IDLE') {
+      if (running) {
+        attentionState = 'RUNNING';
+        attentionRunStartAt = now;
+        attentionWaitingSince = 0;
+        attentionStopGoneSince = 0;
+        attentionNotifiedForRun = false;
+        attentionApprovalNotified = false;
+        attentionPrevWaitingCard = waitingCard;
+        attentionWaitingSettled = true;
+        ensureAttentionTicker();
+      } else if (waitingCard) {
+        // 仅在已完成初始稳定且审批按钮由无变有（边沿触发）时报警，防止切会话看到历史遗留按钮误报
+        if (!attentionWaitingSettled) {
+          attentionPrevWaitingCard = true;
+          attentionWaitingSettled = true;
+        } else if (!attentionPrevWaitingCard) {
+          if (!attentionWaitingSince) {
+            attentionWaitingSince = now;
+            ensureAttentionTicker();
+          } else if (now - attentionWaitingSince >= 800) {
+            attentionState = 'WAITING_APPROVAL';
+            attentionPrevWaitingCard = true;
+            if (!attentionApprovalNotified) {
+              attentionApprovalNotified = true;
+              triggerAttention('waiting', 0, false);
+            }
+          }
+        }
+      } else {
+        attentionWaitingSettled = true;
+        attentionPrevWaitingCard = false;
+        attentionWaitingSince = 0;
+        stopAttentionTicker();
+      }
+      return;
+    }
+
+    if (attentionState === 'RUNNING') {
+      if (waitingCard) {
+        if (!attentionWaitingSince) attentionWaitingSince = now;
+        if (now - attentionWaitingSince >= 800) {
+          attentionState = 'WAITING_APPROVAL';
+          if (!attentionApprovalNotified) {
+            attentionApprovalNotified = true;
+            triggerAttention('waiting', now - attentionRunStartAt, false);
+          }
+        }
+        return;
+      }
+      attentionWaitingSince = 0;
+      if (!running) {
+        if (!attentionStopGoneSince) {
+          attentionStopGoneSince = now;
+        } else if (now - attentionStopGoneSince >= 1200) {
+          const elapsed = Math.max(0, now - attentionRunStartAt);
+          attentionState = 'COMPLETED';
+          const minMs = Math.max(1, Number(state.attentionMinSec) || 5) * 1000;
+          if (!attentionNotifiedForRun && elapsed >= minMs) {
+            attentionNotifiedForRun = true;
+            triggerAttention('completed', elapsed, false);
+          }
+          stopAttentionTicker();
+        }
+      } else {
+        attentionStopGoneSince = 0;
+      }
+      return;
+    }
+
+    if (attentionState === 'WAITING_APPROVAL') {
+      if (!waitingCard) {
+        attentionWaitingSince = 0;
+        attentionApprovalNotified = false;
+        if (running) {
+          attentionState = 'RUNNING';
+          attentionStopGoneSince = 0;
+        } else {
+          attentionState = 'IDLE';
+          stopAttentionTicker();
+        }
+      }
+      return;
+    }
+
+    if (attentionState === 'COMPLETED') {
+      if (running) {
+        attentionState = 'RUNNING';
+        attentionRunStartAt = now;
+        attentionWaitingSince = 0;
+        attentionStopGoneSince = 0;
+        attentionNotifiedForRun = false;
+        attentionApprovalNotified = false;
+        ensureAttentionTicker();
+      } else if (document.visibilityState === 'visible' && (!document.hasFocus || document.hasFocus())) {
+        attentionState = 'IDLE';
+        stopAttentionTicker();
+      }
+    }
+  }
+
+  function onWindowFocusAttention() {
+    if (attentionState === 'COMPLETED') {
+      attentionState = 'IDLE';
+      stopAttentionTicker();
+    }
+  }
+
+  // ---------------- F1 / F3 全能命令面板（Alt+K · 指令 / ? 跨会话检索 / > Prompt 模板库） ----------------
+  const PINYIN_INITIALS = {
+    '切':'q','换':'h','主':'z','题':'t','黑':'h','银':'y','丝':'s','绸':'c','暖':'n','纸':'z','莫':'m','兰':'l','迪':'d',
+    '墨':'m','玉':'y','暗':'a','霜':'s','瓷':'c','极':'j','简':'j','苹':'p','果':'g','液':'y','态':'t','玻':'b','璃':'l',
+    '绯':'f','撞':'z','色':'s','恢':'h','复':'f','原':'y','生':'s','默':'m','认':'r','视':'s','觉':'j','居':'j','中':'z',
+    '全':'q','息':'x','遥':'y','测':'c','配':'p','额':'e','占':'z','用':'y','透':'t','导':'d','出':'c','对':'d','话':'h',
+    '改':'g','动':'d','审':'s','查':'c','快':'k','照':'z','回':'h','退':'t','跨':'k','会':'h','搜':'s','索':'s','检':'j',
+    '模':'m','板':'b','库':'k','历':'l','史':'s','压':'y','缩':'s','上':'s','下':'x','文':'w','后':'h','台':'t','提':'t',
+    '醒':'x','折':'z','叠':'d','展':'z','开':'k','思':'s','考':'k','工':'g','具':'j','步':'b','骤':'z','制':'z','最':'z',
+    '条':'t','代':'d','码':'m','块':'k','跳':'t','转':'z','一':'y','问':'w','清':'q','理':'l','缓':'h','存':'c','命':'m',
+    '令':'l','热':'r','更':'g','新':'x','瞬':'s','隐':'y','窗':'c','口':'k','推':'t','强':'q','度':'d','光':'g','学':'x',
+    '效':'x','英':'y','汉':'h','化':'h','设':'s','置':'z','面':'m','交':'j','接':'j','摘':'z','要':'y','精':'j','完':'w',
+    '整':'z','脱':'t','敏':'m','安':'a','分':'f','支':'z',
+  };
+
+  function toPinyinInitials(str) {
+    let out = '';
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (PINYIN_INITIALS[ch]) out += PINYIN_INITIALS[ch];
+      else if (/[a-zA-Z0-9]/.test(ch)) out += ch.toLowerCase();
+    }
+    return out;
+  }
+
+  function fuzzyScoreText(haystack, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return 1;
+    const h = String(haystack || '').toLowerCase();
+    const idx = h.indexOf(q);
+    if (idx === 0) return 100;
+    if (idx > 0) return 75 - Math.min(30, idx);
+    let qi = 0;
+    let gapPenalty = 0;
+    let lastMatch = -1;
+    for (let i = 0; i < h.length && qi < q.length; i++) {
+      if (h[i] === q[qi]) {
+        if (lastMatch >= 0 && i - lastMatch > 1) gapPenalty += Math.min(4, i - lastMatch - 1);
+        lastMatch = i;
+        qi++;
+      }
+    }
+    return qi === q.length ? Math.max(10, 50 - gapPenalty) : 0;
+  }
+
+  function getAllCommands() {
+    const cmds = [];
+    for (const id of PAYLOAD.themeOrder) {
+      const th = PAYLOAD.themes[id];
+      cmds.push({
+        id: 'theme:' + id,
+        group: '视觉主题',
+        icon: 'palette',
+        title: '切换主题 · ' + th.name,
+        sub: th.subtitle,
+        kbd: th.shortcut,
+        keywords: 'theme zhuti ' + id + ' ' + th.name + ' ' + th.subtitle,
+      });
+    }
+    cmds.push({
+      id: 'theme:native',
+      group: '视觉主题',
+      icon: 'reset',
+      title: '恢复官方原生默认样式',
+      sub: '关闭主题配色并还原官方默认外观',
+      kbd: 'Alt+0',
+      keywords: 'native yuansheng reset theme',
+    });
+    cmds.push(
+      { id: 'open-context', group: '分析与效率', icon: 'layers', title: '/context 上下文占用透视', sub: '四维构成比例 + Top 5 吞噬源排行', kbd: '', keywords: 'context breakdown zhanyong toushi token' },
+      { id: 'open-export', group: '分析与效率', icon: 'download', title: '/export 导出对话与交接摘要', sub: '精简 / 完整 / 新会话 Handoff（默认隐私脱敏）', kbd: '', keywords: 'export markdown handoff daochu jiaojie' },
+      { id: 'open-git', group: '分析与效率', icon: 'gitBranch', title: 'Git 改动审查与安全快照抽屉', sub: '查看未提交 Diff、创建零污染悬空快照与回退', kbd: '', keywords: 'git diff status snapshot rewind kuaizhao huitui' },
+      { id: 'toggle-session-tree', group: '分析与效率', icon: 'layers', title: '切换左侧栏多级父子会话树视图', sub: '当前：' + (state.sidebarTreeMode === 'tree' ? '多级会话树（含 Subagent）' : '原生列表'), kbd: '', keywords: 'tree subagent session sidebar huihuashu zihuihua' },
+      { id: 'mode-search', group: '分析与效率', icon: 'search', title: '跨会话全文检索 (? )', sub: '按关键词秒搜历史对话提问、回复与文件', kbd: '?', keywords: 'search find sousuo jiansuo huihua' },
+      { id: 'mode-prompts', group: '分析与效率', icon: 'bookmark', title: 'Prompt 历史与快捷模板库 (> )', sub: '管理置顶模板、动态变量并一键写入输入框', kbd: '>', keywords: 'prompt template vault moban lishi' },
+      { id: 'quick-compact', group: '分析与效率', icon: 'compact', title: '一键填入 /compact 压缩上下文', sub: '快速唤醒斜杠菜单选中压缩上下文', kbd: '', keywords: 'compact yasuo shangxiawen' },
+      { id: 'open-telemetry', group: '分析与效率', icon: 'gauge', title: '打开全息遥测与 5h / 7d 配额卡', sub: '查看液位试管、缓存命中与冒险日志', kbd: 'Alt+⇧+Q', keywords: 'telemetry quota vial yaoce peie' },
+      { id: 'toggle-thinking', group: '键盘流微操', icon: 'foldAll', title: '一键折叠 / 展开全部思考块与工具步骤', sub: '仅作用于当前活动对话视口（最多 80 节点）', kbd: '', keywords: 'fold collapse expand thinking sikao zhedie zhankai' },
+      { id: 'copy-last-reply', group: '键盘流微操', icon: 'copy', title: '复制最后一条 AI 回复', sub: '从当前活动对话提取末条助手回复纯文本', kbd: '', keywords: 'copy reply last assistant fuzhi huifu' },
+      { id: 'copy-last-code', group: '键盘流微操', icon: 'codeFold', title: '复制最后一个代码块', sub: '直接复制当前活动对话最末一个代码块内容', kbd: '', keywords: 'copy code block last fuzhi daima' },
+      { id: 'jump-prev-prompt', group: '键盘流微操', icon: 'arrowUp', title: '跳转到上一条用户提问', sub: '在当前活动对话内向上定位上一轮提问', kbd: 'Alt+[', keywords: 'prev jump prompt shangyitiao tiwen tiaozhuan' },
+      { id: 'jump-next-prompt', group: '键盘流微操', icon: 'arrowDown', title: '跳转到下一条用户提问', sub: '在当前活动对话内向下定位下一轮提问', kbd: 'Alt+]', keywords: 'next jump prompt xiayitiao tiwen tiaozhuan' },
+      { id: 'toggle-center', group: '界面与系统', icon: 'alignCenter', title: '切换正文视觉居中 / 原生居中', sub: '当前：' + (state.contentAlign === 'viewport' ? '视觉绝对居中' : '原生区域居中'), kbd: '', keywords: 'center align juzhong paiban' },
+      { id: 'toggle-attention', group: '界面与系统', icon: 'bell', title: '切换后台完成 / 待审批智能提醒', sub: '当前：' + (state.attentionEnabled ? '已开启（前台零打扰）' : '已关闭'), kbd: '', keywords: 'attention notify bell sound tixing houtai' },
+      { id: 'toggle-lang', group: '界面与系统', icon: 'globe', title: '切换中文汉化 / 英文原版界面', sub: '当前：' + (state.langZh ? '简体中文' : '原生英文'), kbd: 'Alt+⇧+L', keywords: 'lang zh en hanhua zhongwen yingwen' },
+      { id: 'cycle-optical', group: '界面与系统', icon: 'sparkles', title: '切换光学动效档位（沉浸 / 柔光 / 关闭）', sub: '当前：' + state.optical, kbd: 'Alt+⇧+O', keywords: 'optical aurora dongxiao guangxue' },
+      { id: 'open-effort', group: '界面与系统', icon: 'sliders', title: '调整模型推理强度滑条', sub: '快捷切换低 / 中 / 高 / 极高推理档位', kbd: 'Alt+⇧+E', keywords: 'effort reasoning tuili qiangdu' },
+      { id: 'open-panel', group: '界面与系统', icon: 'sliders', title: '打开外观与设置控制面板', sub: '主题、阅读排版、后台提醒与热更新设置', kbd: 'Alt+⇧+T', keywords: 'panel settings shezhi mianban' },
+      { id: 'clean-scratch', group: '界面与系统', icon: 'clean', title: '清理本地临时 scratch 缓存', sub: '仅清理临时脚本，不触碰真实对话记录', kbd: '', keywords: 'clean scratch cache qingli huancun' },
+      { id: 'check-update', group: '界面与系统', icon: 'download', title: '检查套件热更新（GitHub Releases）', sub: 'SHA256 校验免重启平滑更新', kbd: '', keywords: 'update release gengxin regengxin' },
+      { id: 'boss-hide', group: '界面与系统', icon: 'command', title: '立即瞬隐窗口到后台', sub: '不销毁进程、保留对话与草稿', kbd: String(state.bossKey || 'Alt+Shift+H').replace(/\\bShift\\b/gi, '⇧'), keywords: 'hide boss shunyin chuangkou' }
+    );
+    return cmds;
+  }
+
+  function getFilteredCommands(query) {
+    const all = getAllCommands();
+    const q = String(query || '').trim();
+    if (!q) return all;
+    const scored = [];
+    for (const c of all) {
+      const target = c.title + ' ' + c.sub + ' ' + c.keywords + ' ' + toPinyinInitials(c.title + ' ' + c.sub);
+      const sc = fuzzyScoreText(target, q);
+      if (sc > 0) scored.push({ sc, c });
+    }
+    scored.sort((a, b) => b.sc - a.sc);
+    return scored.map((x) => x.c);
+  }
+
+  function getFilteredPromptItems(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const matchFn = (it) => {
+      if (!q) return true;
+      const hay = ((it.title || '') + ' ' + (it.text || '') + ' ' + (Array.isArray(it.tags) ? it.tags.join(' ') : '')).toLowerCase();
+      return hay.includes(q);
+    };
+    const pinnedAndTemplates = [];
+    for (const t of (cmdpVault.templates || [])) {
+      if (matchFn(t)) pinnedAndTemplates.push(Object.assign({ _bucket: 'templates' }, t));
+    }
+    for (const h of (cmdpVault.history || [])) {
+      if (h && h.pinned && matchFn(h)) pinnedAndTemplates.push(Object.assign({ _bucket: 'history' }, h));
+    }
+    const recentHistory = [];
+    for (const h of (cmdpVault.history || [])) {
+      if (h && !h.pinned && matchFn(h)) recentHistory.push(Object.assign({ _bucket: 'history' }, h));
+    }
+    return { pinnedAndTemplates, recentHistory, flat: [...pinnedAndTemplates, ...recentHistory] };
+  }
+
+  async function runGlobalSearch(q) {
+    const seq = ++cmdpSearchSeq;
+    if (!hasNativeBridge()) {
+      cmdpSearchHits = [];
+      cmdpSearchMeta = { indexedSessions: 0, tookMs: 0, query: q };
+      cmdpSearchLoading = false;
+      renderCommandPaletteList();
+      return;
+    }
+    cmdpSearchLoading = true;
+    renderCommandPaletteList();
+    const res = await callNativeBridge('search-transcripts', { query: q, limit: 25 });
+    if (seq !== cmdpSearchSeq) return;
+    cmdpSearchLoading = false;
+    if (res && res.ok) {
+      cmdpSearchHits = Array.isArray(res.hits) ? res.hits : [];
+      cmdpSearchMeta = {
+        indexedSessions: Number(res.indexedSessions) || 0,
+        tookMs: Number(res.tookMs) || 0,
+        query: q,
+      };
+    } else {
+      cmdpSearchHits = [];
+      cmdpSearchMeta = { indexedSessions: 0, tookMs: 0, query: q, error: (res && res.error) || '搜索失败' };
+    }
+    cmdpActiveIdx = 0;
+    renderCommandPaletteList();
+  }
+
+  function scheduleGlobalSearch(q) {
+    if (cmdpSearchTimer) clearTimeout(cmdpSearchTimer);
+    cmdpSearchTimer = setTimeout(() => {
+      cmdpSearchTimer = null;
+      runGlobalSearch(q);
+    }, 160);
+  }
+
+  async function loadPromptVault() {
+    if (!hasNativeBridge()) {
+      cmdpVault = { history: [], templates: [] };
+      cmdpVaultLoading = false;
+      renderCommandPaletteList();
+      return;
+    }
+    cmdpVaultLoading = true;
+    renderCommandPaletteList();
+    const res = await callNativeBridge('prompts-crud', { op: 'list' });
+    cmdpVaultLoading = false;
+    if (res && res.ok) {
+      cmdpVault = {
+        history: Array.isArray(res.history) ? res.history : [],
+        templates: Array.isArray(res.templates) ? res.templates : [],
+      };
+    }
+    cmdpActiveIdx = 0;
+    renderCommandPaletteList();
+  }
+
+  function highlightEscapedSnippet(snippet, matchStart, matchEnd) {
+    const raw = String(snippet || '');
+    const s = Math.max(0, Math.min(raw.length, Number(matchStart) || 0));
+    const e = Math.max(s, Math.min(raw.length, Number(matchEnd) || 0));
+    if (e <= s) return escHtml(raw);
+    return escHtml(raw.slice(0, s)) + '<mark class="cmdp-mark">' + escHtml(raw.slice(s, e)) + '</mark>' + escHtml(raw.slice(e));
+  }
+
+  function formatShortTime(isoStr) {
+    if (!isoStr) return '';
+    const ts = Date.parse(isoStr);
+    if (!Number.isFinite(ts)) return '';
+    const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+    if (diffMin < 1) return '刚刚';
+    if (diffMin < 60) return diffMin + 'm 前';
+    const diffH = Math.round(diffMin / 60);
+    if (diffH < 24) return diffH + 'h 前';
+    const d = new Date(ts);
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+
+  function syncCmdpActiveDom() {
+    const items = cmdpBackdrop.querySelectorAll('[data-cmdp-row]');
+    if (items.length === 0) return;
+    cmdpActiveIdx = Math.max(0, Math.min(items.length - 1, cmdpActiveIdx));
+    items.forEach((el, idx) => {
+      const isAct = idx === cmdpActiveIdx;
+      el.classList.toggle('active', isAct);
+      if (isAct) {
+        try { el.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+      }
+    });
+  }
+
+  function renderCommandPaletteList() {
+    const listEl = cmdpBackdrop.querySelector('#agy-cmdp-list');
+    const footStat = cmdpBackdrop.querySelector('#agy-cmdp-stat');
+    if (!listEl) return;
+
+    if (cmdpMode === 'commands') {
+      const items = getFilteredCommands(cmdpQuery);
+      if (footStat) footStat.textContent = '共 ' + items.length + ' 条可用指令';
+      if (items.length === 0) {
+        listEl.innerHTML = '<div class="cmdp-empty">未匹配到指令 · 试试输入 <code>? 关键词</code> 搜索历史会话，或 <code>&gt; </code> 打开 Prompt 模板库</div>';
+        return;
+      }
+      cmdpActiveIdx = Math.max(0, Math.min(items.length - 1, cmdpActiveIdx));
+      let lastGroup = '';
+      const htmlParts = [];
+      items.forEach((c, idx) => {
+        if (c.group !== lastGroup) {
+          lastGroup = c.group;
+          htmlParts.push('<div class="cmdp-sec-label"><span>' + escHtml(c.group) + '</span></div>');
+        }
+        htmlParts.push(
+          '<button type="button" class="cmdp-item' + (idx === cmdpActiveIdx ? ' active' : '') + '" data-cmdp-row="' + idx + '" data-cmd-id="' + escHtml(c.id) + '">' +
+            '<span class="cmdp-item-l">' +
+              '<span class="cmdp-item-ico">' + uiIcon(c.icon, 13) + '</span>' +
+              '<span class="cmdp-item-txt">' +
+                '<span class="cmdp-item-title">' + escHtml(c.title) + '</span>' +
+                '<span class="cmdp-item-sub">' + escHtml(c.sub) + '</span>' +
+              '</span>' +
+            '</span>' +
+            (c.kbd ? ('<span class="kbd">' + escHtml(c.kbd) + '</span>') : '') +
+          '</button>'
+        );
+      });
+      listEl.innerHTML = htmlParts.join('');
+      return;
+    }
+
+    if (cmdpMode === 'search') {
+      if (footStat) {
+        footStat.textContent = cmdpSearchLoading
+          ? '正在增量检索本地会话...'
+          : ('已索引 ' + (cmdpSearchMeta.indexedSessions || 0) + ' 个会话 · ' + (cmdpSearchMeta.tookMs || 0) + 'ms');
+      }
+      if (cmdpSearchLoading && cmdpSearchHits.length === 0) {
+        listEl.innerHTML = '<div class="cmdp-empty">正在增量检索本地会话轨迹...</div>';
+        return;
+      }
+      if (cmdpSearchMeta.error) {
+        listEl.innerHTML = '<div class="cmdp-empty">' + escHtml(cmdpSearchMeta.error) + '</div>';
+        return;
+      }
+      if (cmdpSearchHits.length === 0) {
+        listEl.innerHTML = '<div class="cmdp-empty">' + (cmdpQuery.trim() ? '未找到匹配的历史会话记录' : '暂无已索引的历史会话') + '</div>';
+        return;
+      }
+      const typeLabelMap = { prompt: '提问', response: '回复', file: '文件', recent: '近期', content: '内容' };
+      cmdpActiveIdx = Math.max(0, Math.min(cmdpSearchHits.length - 1, cmdpActiveIdx));
+      listEl.innerHTML = cmdpSearchHits.map((h, idx) => {
+        const expanded = cmdpExpandedHitId === h.convId;
+        const snipHtml = highlightEscapedSnippet(h.snippet, h.matchStart, h.matchEnd);
+        const typeLbl = typeLabelMap[h.matchType] || '命中';
+        return (
+          '<div class="cmdp-hit-card' + (idx === cmdpActiveIdx ? ' active' : '') + '" data-cmdp-row="' + idx + '" data-hit-conv="' + escHtml(h.convId) + '">' +
+            '<div class="cmdp-hit-head">' +
+              '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(h.title || h.convId) + '</span>' +
+              '<span class="cmdp-hit-meta">' +
+                (h.workspace ? ('<span class="pill-badge">' + escHtml(h.workspace) + '</span>') : '') +
+                '<span>' + escHtml(typeLbl) + '</span>' +
+                '<span>' + escHtml(formatShortTime(h.updatedAt)) + '</span>' +
+              '</span>' +
+            '</div>' +
+            '<div class="cmdp-hit-snip">' + snipHtml + '</div>' +
+            (expanded
+              ? ('<div class="cmdp-hit-detail">' +
+                  '<div style="color:var(--d-muted);font-family:ui-monospace,Consolas,monospace;font-size:10px;">ID: ' + escHtml(h.convId) + ' · 提问轮次: ' + (h.promptCount || 0) + '</div>' +
+                  '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                    '<button type="button" class="pv-btn active" data-hit-act="open" data-hit-conv="' + escHtml(h.convId) + '">' + uiIcon('external', 11) + '<span>打开此会话</span></button>' +
+                    '<button type="button" class="mini-act-btn" data-hit-act="feed" data-hit-conv="' + escHtml(h.convId) + '" data-hit-title="' + escHtml(h.title || h.convId) + '">' + uiIcon('layers', 11) + '<span>分屏预览</span></button>' +
+                    '<button type="button" class="mini-act-btn" data-hit-act="copy" data-hit-idx="' + idx + '">' + uiIcon('copy', 11) + '<span>复制摘要</span></button>' +
+                    '<button type="button" class="mini-act-btn" data-hit-act="export" data-hit-conv="' + escHtml(h.convId) + '">' + uiIcon('download', 11) + '<span>导出此会话</span></button>' +
+                  '</div>' +
+                '</div>')
+              : '') +
+          '</div>'
+        );
+      }).join('');
+      return;
+    }
+
+    // prompts mode
+    const filtered = getFilteredPromptItems(cmdpQuery);
+    if (footStat) {
+      footStat.textContent = '模板 ' + (cmdpVault.templates || []).length + ' · 历史 ' + (cmdpVault.history || []).length;
+    }
+    const parts = [];
+    parts.push(
+      '<div class="cmdp-sec-label">' +
+        '<span>点击一键写入输入框（支持 {{date}} / {{clipboard}}）</span>' +
+        '<button type="button" class="mini-act-btn" data-prompt-act="toggle-form">' + uiIcon('plus', 11) + '<span>' + (cmdpPromptFormOpen ? '收起表单' : '新建模板') + '</span></button>' +
+      '</div>'
+    );
+    if (cmdpPromptFormOpen) {
+      parts.push(
+        '<div class="cmdp-prompt-form">' +
+          '<input type="text" class="font-input" id="agy-prompt-title" placeholder="模板标题（例如：代码审查清单）" />' +
+          '<textarea class="cmdp-textarea" id="agy-prompt-body" placeholder="输入模板正文，支持 {{date}} 与 {{clipboard}} 动态变量..."></textarea>' +
+          '<div style="display:flex;justify-content:flex-end;gap:6px;">' +
+            '<button type="button" class="mini-act-btn" data-prompt-act="cancel-form">取消</button>' +
+            '<button type="button" class="pv-btn active" data-prompt-act="save-form">保存模板</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+    if (cmdpVaultLoading && filtered.flat.length === 0) {
+      parts.push('<div class="cmdp-empty">正在加载本地 Prompt 模板库...</div>');
+      listEl.innerHTML = parts.join('');
+      return;
+    }
+    if (filtered.flat.length === 0) {
+      parts.push('<div class="cmdp-empty">暂无匹配的 Prompt 模板或历史记录 · 发送 12 字以上提问会自动收录历史</div>');
+      listEl.innerHTML = parts.join('');
+      return;
+    }
+    cmdpActiveIdx = Math.max(0, Math.min(filtered.flat.length - 1, cmdpActiveIdx));
+    let flatIdx = 0;
+    const renderPromptGroup = (label, arr) => {
+      if (arr.length === 0) return;
+      parts.push('<div class="cmdp-sec-label"><span>' + escHtml(label) + '</span><span>' + arr.length + '</span></div>');
+      for (const it of arr) {
+        const idx = flatIdx++;
+        const title = it.title || String(it.text || '').replace(/[\\r\\n]+/g, ' ').slice(0, 42);
+        const sub = String(it.text || '').replace(/[\\r\\n]+/g, ' ').slice(0, 96);
+        parts.push(
+          '<div class="cmdp-item' + (idx === cmdpActiveIdx ? ' active' : '') + '" data-cmdp-row="' + idx + '" data-prompt-use="' + escHtml(it.id) + '" data-prompt-bucket="' + escHtml(it._bucket) + '">' +
+            '<span class="cmdp-item-l">' +
+              '<span class="cmdp-item-ico">' + uiIcon(it._bucket === 'templates' ? 'bookmark' : 'history', 13) + '</span>' +
+              '<span class="cmdp-item-txt">' +
+                '<span class="cmdp-item-title">' + (it.pinned ? (uiIcon('pin', 11) + ' ') : '') + escHtml(title) + '</span>' +
+                '<span class="cmdp-item-sub">' + escHtml(sub) + '</span>' +
+              '</span>' +
+            '</span>' +
+            '<span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">' +
+              '<button type="button" class="icon-btn" data-prompt-act="pin" data-prompt-id="' + escHtml(it.id) + '" data-prompt-bucket="' + escHtml(it._bucket) + '" title="' + (it.pinned ? '取消置顶' : '置顶') + '">' + uiIcon('pin', 12) + '</button>' +
+              '<button type="button" class="icon-btn" data-prompt-act="del" data-prompt-id="' + escHtml(it.id) + '" data-prompt-bucket="' + escHtml(it._bucket) + '" title="删除">' + uiIcon('trash', 12) + '</button>' +
+            '</span>' +
+          '</div>'
+        );
+      }
+    };
+    renderPromptGroup('置顶与快捷模板', filtered.pinnedAndTemplates);
+    renderPromptGroup('近期历史 Prompt', filtered.recentHistory);
+    listEl.innerHTML = parts.join('');
+  }
+
+  function renderCommandPaletteShell() {
+    cmdpBackdrop.className = 'cmdp-backdrop' + (cmdpOpen ? ' open' : '');
+    if (!cmdpOpen) return;
+    const prefix = cmdpMode === 'search' ? '? ' : (cmdpMode === 'prompts' ? '> ' : '');
+    const ph = cmdpMode === 'search'
+      ? '输入关键词跨会话秒搜（空格多词 AND 匹配）...'
+      : (cmdpMode === 'prompts'
+          ? '筛选 Prompt 模板与历史记录（点击直接填入输入框）...'
+          : '搜索指令、主题、中文或拼音首字母（输入 ? 搜会话，> 开模板库）...');
+
+    cmdpBackdrop.innerHTML =
+      '<div class="cmdp-modal">' +
+        '<div class="cmdp-modes">' +
+          '<div class="cmdp-mode-tabs">' +
+            '<button type="button" class="cmdp-mode-tab' + (cmdpMode === 'commands' ? ' active' : '') + '" data-cmdp-mode="commands">' + uiIcon('command', 11) + '<span>指令</span></button>' +
+            '<button type="button" class="cmdp-mode-tab' + (cmdpMode === 'search' ? ' active' : '') + '" data-cmdp-mode="search">' + uiIcon('search', 11) + '<span>? 跨会话检索</span></button>' +
+            '<button type="button" class="cmdp-mode-tab' + (cmdpMode === 'prompts' ? ' active' : '') + '" data-cmdp-mode="prompts">' + uiIcon('bookmark', 11) + '<span>&gt; Prompt 库</span></button>' +
+          '</div>' +
+          '<span class="kbd">Alt+K</span>' +
+        '</div>' +
+        '<div class="cmdp-input-row">' +
+          uiIcon(cmdpMode === 'prompts' ? 'bookmark' : 'search', 15) +
+          '<input type="text" class="cmdp-input" id="agy-cmdp-input" value="' + escHtml(prefix + cmdpQuery) + '" placeholder="' + escHtml(ph) + '" autocomplete="off" spellcheck="false" />' +
+          '<button type="button" class="icon-btn" data-cmdp-close="1" title="关闭 (Esc)">×</button>' +
+        '</div>' +
+        '<div class="cmdp-list" id="agy-cmdp-list"></div>' +
+        '<div class="cmdp-foot">' +
+          '<span>↑↓ 选择 · Enter 执行 · ? 搜会话 · &gt; 模板库 · Esc 关闭</span>' +
+          '<span id="agy-cmdp-stat"></span>' +
+        '</div>' +
+      '</div>';
+
+    renderCommandPaletteList();
+    const inp = cmdpBackdrop.querySelector('#agy-cmdp-input');
+    if (inp) {
+      inp.focus();
+      const len = inp.value.length;
+      try { inp.setSelectionRange(len, len); } catch (_) {}
+    }
+  }
+
+  function closeFloatingOverlays(except) {
+    if (except !== 'panel') panelOpen = false;
+    if (except !== 'vial') vialCardOpen = false;
+    if (except !== 'effort') effortCardOpen = false;
+    if (except !== 'cmdp' && cmdpOpen) closeCommandPalette();
+    if (except !== 'export' && exportOpen) closeExportModal();
+    if (except !== 'git' && gitOpen) closeGitDrawer();
+    if (except !== 'subfeed' && subfeedOpen) closeSubsessionFeedDrawer();
+    if (except !== 'streePick' && streePickOpen) closeStreePickerModal();
+  }
+
+  function openCommandPalette(mode, presetQuery) {
+    closeFloatingOverlays('cmdp');
+    renderDock();
+    cmdpOpen = true;
+    cmdpMode = ['commands', 'search', 'prompts'].includes(mode) ? mode : 'commands';
+    cmdpQuery = typeof presetQuery === 'string' ? presetQuery : '';
+    cmdpActiveIdx = 0;
+    cmdpPromptFormOpen = false;
+    cmdpExpandedHitId = '';
+    renderCommandPaletteShell();
+    if (cmdpMode === 'search') runGlobalSearch(cmdpQuery);
+    else if (cmdpMode === 'prompts') loadPromptVault();
+  }
+
+  function closeCommandPalette() {
+    if (!cmdpOpen) return;
+    cmdpOpen = false;
+    cmdpPromptFormOpen = false;
+    if (cmdpSearchTimer) {
+      clearTimeout(cmdpSearchTimer);
+      cmdpSearchTimer = null;
+    }
+    cmdpBackdrop.classList.remove('open');
+  }
+
+  async function executeCommand(id) {
+    if (!id) return;
+    if (id.startsWith('theme:')) {
+      const thId = id.slice(6);
+      closeCommandPalette();
+      const label = thId === 'native' ? '官方原生默认' : (PAYLOAD.themes[thId] ? PAYLOAD.themes[thId].name : thId);
+      switchThemeWithTransition(thId, null, '已切换 · ' + label);
+      return;
+    }
+    if (id === 'mode-search') {
+      cmdpMode = 'search';
+      cmdpQuery = '';
+      cmdpActiveIdx = 0;
+      renderCommandPaletteShell();
+      runGlobalSearch('');
+      return;
+    }
+    if (id === 'mode-prompts') {
+      cmdpMode = 'prompts';
+      cmdpQuery = '';
+      cmdpActiveIdx = 0;
+      renderCommandPaletteShell();
+      loadPromptVault();
+      return;
+    }
+    closeCommandPalette();
+    if (id === 'open-context') {
+      panelOpen = false;
+      effortCardOpen = false;
+      vialTab = 'breakdown';
+      vialCardOpen = true;
+      renderDock();
+      loadContextBreakdown(true);
+    } else if (id === 'open-export') {
+      openExportModal();
+    } else if (id === 'open-git') {
+      openGitDrawer();
+    } else if (id === 'toggle-session-tree') {
+      toggleSidebarTreeMode();
+    } else if (id === 'quick-compact') {
+      triggerQuickCompact();
+    } else if (id === 'open-telemetry') {
+      panelOpen = false;
+      effortCardOpen = false;
+      vialTab = 'quota';
+      vialCardOpen = true;
+      refreshRemoteTelemetry(true);
+      renderDock();
+    } else if (id === 'toggle-thinking') {
+      toggleAllThinkingBlocks();
+    } else if (id === 'copy-last-reply') {
+      copyLastAssistantReply();
+    } else if (id === 'copy-last-code') {
+      copyLastCodeBlock();
+    } else if (id === 'jump-prev-prompt') {
+      jumpPromptStep(-1);
+    } else if (id === 'jump-next-prompt') {
+      jumpPromptStep(1);
+    } else if (id === 'toggle-center') {
+      state.contentAlign = state.contentAlign === 'viewport' ? 'pane' : 'viewport';
+      state.contentOffset = 0;
+      syncAndRender(state.contentAlign === 'viewport' ? '正文对齐 · 视觉绝对居中' : '正文对齐 · 原生区域居中');
+    } else if (id === 'toggle-attention') {
+      state.attentionEnabled = !state.attentionEnabled;
+      saveState(state);
+      renderDock();
+      showToast(state.attentionEnabled ? '已开启后台完成 / 待审批提醒' : '已关闭后台智能提醒');
+    } else if (id === 'toggle-lang') {
+      state.langZh = !state.langZh;
+      syncAndRender(state.langZh ? '已开启中文界面' : '已还原英文界面');
+    } else if (id === 'cycle-optical') {
+      const order = ['immersive', 'soft', 'off'];
+      state.optical = order[(order.indexOf(state.optical) + 1) % order.length];
+      const optObj = PAYLOAD.opticalLevels.find((o) => o.id === state.optical);
+      syncAndRender('光学动效 · ' + (optObj ? optObj.label : state.optical));
+    } else if (id === 'open-effort') {
+      toggleEffortCard();
+    } else if (id === 'open-panel') {
+      vialCardOpen = false;
+      effortCardOpen = false;
+      panelOpen = true;
+      renderDock();
+    } else if (id === 'clean-scratch') {
+      const r = await callNativeBridge('clean-scratch', {});
+      showToast(r && r.ok
+        ? (r.removedFiles > 0 ? ('已清理 ' + r.removedFiles + ' 个临时文件（释放 ' + r.freedMb + ' MB）') : '临时 scratch 缓存已非常干净')
+        : ((r && r.error) || '清理失败'));
+    } else if (id === 'check-update') {
+      runSuiteUpdateAction({ openPanelOnUpdate: true });
+    } else if (id === 'boss-hide') {
+      const r = await callNativeBridge('boss-hide', {});
+      if (r && !r.ok) showToast('瞬隐失败：' + (r.error || '请确认守护进程已启动'));
+    }
+  }
+
+  cmdpBackdrop.addEventListener('input', (e) => {
+    const inp = e.target;
+    if (!inp || inp.id !== 'agy-cmdp-input') return;
+    const raw = String(inp.value || '');
+    let nextMode = 'commands';
+    let nextQuery = raw;
+    if (/^[?？]/.test(raw)) {
+      nextMode = 'search';
+      nextQuery = raw.replace(/^[?？]\s*/, '');
+    } else if (/^[>》]/.test(raw)) {
+      nextMode = 'prompts';
+      nextQuery = raw.replace(/^[>》]\s*/, '');
+    }
+    const modeChanged = nextMode !== cmdpMode;
+    cmdpMode = nextMode;
+    cmdpQuery = nextQuery;
+    cmdpActiveIdx = 0;
+    if (modeChanged) {
+      cmdpBackdrop.querySelectorAll('[data-cmdp-mode]').forEach((tab) => {
+        tab.classList.toggle('active', tab.getAttribute('data-cmdp-mode') === cmdpMode);
+      });
+      if (cmdpMode === 'prompts') loadPromptVault();
+    }
+    if (cmdpMode === 'search') {
+      scheduleGlobalSearch(cmdpQuery);
+    } else {
+      renderCommandPaletteList();
+    }
+  });
+
+  cmdpBackdrop.addEventListener('keydown', async (e) => {
+    const inFormField = e.target && (e.target.id === 'agy-prompt-title' || e.target.id === 'agy-prompt-body');
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cmdpPromptFormOpen) {
+        cmdpPromptFormOpen = false;
+        renderCommandPaletteList();
+        const inp = cmdpBackdrop.querySelector('#agy-cmdp-input');
+        if (inp) inp.focus();
+      } else {
+        closeCommandPalette();
+      }
+      return;
+    }
+    if (inFormField) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const rows = cmdpBackdrop.querySelectorAll('[data-cmdp-row]');
+      if (rows.length > 0) {
+        cmdpActiveIdx = (cmdpActiveIdx + 1) % rows.length;
+        syncCmdpActiveDom();
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const rows = cmdpBackdrop.querySelectorAll('[data-cmdp-row]');
+      if (rows.length > 0) {
+        cmdpActiveIdx = (cmdpActiveIdx - 1 + rows.length) % rows.length;
+        syncCmdpActiveDom();
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const activeRow = cmdpBackdrop.querySelector('[data-cmdp-row="' + cmdpActiveIdx + '"]');
+      if (!activeRow) return;
+      if (cmdpMode === 'commands') {
+        executeCommand(activeRow.getAttribute('data-cmd-id'));
+      } else if (cmdpMode === 'search') {
+        const cid = activeRow.getAttribute('data-hit-conv') || '';
+        cmdpExpandedHitId = cmdpExpandedHitId === cid ? '' : cid;
+        renderCommandPaletteList();
+      } else if (cmdpMode === 'prompts') {
+        const pid = activeRow.getAttribute('data-prompt-use');
+        const bucket = activeRow.getAttribute('data-prompt-bucket');
+        const list = bucket === 'templates' ? (cmdpVault.templates || []) : (cmdpVault.history || []);
+        const found = list.find((x) => x && x.id === pid);
+        if (found && found.text) {
+          closeCommandPalette();
+          await insertPromptIntoComposer(found.text);
+        }
+      }
+    }
+  });
+
+  cmdpBackdrop.addEventListener('click', async (e) => {
+    if (e.target === cmdpBackdrop || e.target.closest('[data-cmdp-close]')) {
+      closeCommandPalette();
+      return;
+    }
+    const modeTab = e.target.closest('[data-cmdp-mode]');
+    if (modeTab) {
+      const m = modeTab.getAttribute('data-cmdp-mode') || 'commands';
+      cmdpMode = m;
+      cmdpQuery = '';
+      cmdpActiveIdx = 0;
+      cmdpPromptFormOpen = false;
+      renderCommandPaletteShell();
+      if (m === 'search') runGlobalSearch('');
+      else if (m === 'prompts') loadPromptVault();
+      return;
+    }
+    const hitAct = e.target.closest('[data-hit-act]');
+    if (hitAct) {
+      e.stopPropagation();
+      const act = hitAct.getAttribute('data-hit-act');
+      if (act === 'open') {
+        const cid = hitAct.getAttribute('data-hit-conv') || '';
+        closeCommandPalette();
+        navigateToConversation(cid);
+      } else if (act === 'feed') {
+        const cid = hitAct.getAttribute('data-hit-conv') || '';
+        const hTitle = hitAct.getAttribute('data-hit-title') || cid;
+        closeCommandPalette();
+        openSubsessionFeedDrawer(cid, hTitle);
+      } else if (act === 'copy') {
+        const idx = Number(hitAct.getAttribute('data-hit-idx'));
+        const h = cmdpSearchHits[idx];
+        if (h) copyPlainText((h.title ? (h.title + '\\n') : '') + (h.snippet || ''), '已复制命中摘要');
+      } else if (act === 'export') {
+        const cid = hitAct.getAttribute('data-hit-conv') || '';
+        closeCommandPalette();
+        openExportModal(cid);
+      }
+      return;
+    }
+    const promptAct = e.target.closest('[data-prompt-act]');
+    if (promptAct) {
+      e.stopPropagation();
+      const act = promptAct.getAttribute('data-prompt-act');
+      if (act === 'toggle-form') {
+        cmdpPromptFormOpen = !cmdpPromptFormOpen;
+        renderCommandPaletteList();
+        const tInp = cmdpBackdrop.querySelector('#agy-prompt-title');
+        if (tInp) tInp.focus();
+      } else if (act === 'cancel-form') {
+        cmdpPromptFormOpen = false;
+        renderCommandPaletteList();
+      } else if (act === 'save-form') {
+        const titleEl = cmdpBackdrop.querySelector('#agy-prompt-title');
+        const bodyEl = cmdpBackdrop.querySelector('#agy-prompt-body');
+        const title = titleEl ? titleEl.value.trim() : '';
+        const text = bodyEl ? bodyEl.value.trim() : '';
+        if (!text) {
+          showToast('模板内容不能为空');
+          return;
+        }
+        const r = await callNativeBridge('prompts-crud', { op: 'save-template', item: { title, text, pinned: true } });
+        if (r && r.ok) {
+          cmdpVault = { history: r.history || [], templates: r.templates || [] };
+          cmdpPromptFormOpen = false;
+          renderCommandPaletteList();
+          showToast('已保存 Prompt 模板');
+        } else {
+          showToast((r && r.error) || '保存模板失败');
+        }
+      } else if (act === 'pin' || act === 'del') {
+        const id = promptAct.getAttribute('data-prompt-id');
+        const bucket = promptAct.getAttribute('data-prompt-bucket');
+        const r = await callNativeBridge('prompts-crud', {
+          op: act === 'pin' ? 'toggle-pin' : 'delete',
+          item: { id, bucket },
+        });
+        if (r && r.ok) {
+          cmdpVault = { history: r.history || [], templates: r.templates || [] };
+          renderCommandPaletteList();
+          showToast(act === 'pin' ? '已更新置顶状态' : '已删除该条目');
+        }
+      }
+      return;
+    }
+    const cmdRow = e.target.closest('[data-cmd-id]');
+    if (cmdRow) {
+      executeCommand(cmdRow.getAttribute('data-cmd-id'));
+      return;
+    }
+    const hitCard = e.target.closest('[data-hit-conv]');
+    if (hitCard && cmdpMode === 'search') {
+      const cid = hitCard.getAttribute('data-hit-conv') || '';
+      cmdpExpandedHitId = cmdpExpandedHitId === cid ? '' : cid;
+      renderCommandPaletteList();
+      return;
+    }
+    const promptRow = e.target.closest('[data-prompt-use]');
+    if (promptRow) {
+      const pid = promptRow.getAttribute('data-prompt-use');
+      const bucket = promptRow.getAttribute('data-prompt-bucket');
+      const list = bucket === 'templates' ? (cmdpVault.templates || []) : (cmdpVault.history || []);
+      const found = list.find((x) => x && x.id === pid);
+      if (found && found.text) {
+        closeCommandPalette();
+        await insertPromptIntoComposer(found.text);
+      }
+    }
+  });
+
+  // ---------------- F4 /context 上下文大户透视加载器 ----------------
+  async function loadContextBreakdown(force) {
+    if (!hasNativeBridge()) return;
+    if (breakdownLoading && !force) return;
+    const seq = ++breakdownSeq;
+    breakdownLoading = true;
+    renderVial();
+    try {
+      const res = await callNativeBridge('inspect-context', { conversationId: extractConversationId() });
+      if (seq !== breakdownSeq) return;
+      if (res && res.ok) {
+        breakdownData = res;
+      }
+    } catch (_) {
+    } finally {
+      if (seq === breakdownSeq) {
+        breakdownLoading = false;
+        renderVial();
+      }
+    }
+  }
+
+  // ---------------- F5 /export 脱敏导出与交接摘要弹窗 ----------------
+  function renderExportModal() {
+    exportBackdrop.className = 'export-backdrop' + (exportOpen ? ' open' : '');
+    if (!exportOpen) return;
+    const stats = (exportData && exportData.stats) || { turns: 0, toolSteps: 0, chars: 0, redacted: exportRedact };
+    const previewRaw = exportData && exportData.markdown ? exportData.markdown : '';
+    const previewText = previewRaw.length > 8000
+      ? (previewRaw.slice(0, 8000) + '\\n\\n...（预览已截断，完整内容共 ' + previewRaw.length + ' 字符）')
+      : previewRaw;
+    const errMsg = exportData && !exportData.ok ? (exportData.error || '导出失败') : '';
+
+    exportBackdrop.innerHTML =
+      '<div class="export-modal">' +
+        '<div class="export-head">' +
+          '<div class="head-title">' + uiIcon('download', 14) + '<span>导出会话与交接摘要</span><span class="kbd">/export</span></div>' +
+          '<button type="button" class="icon-btn" data-exp-act="close" title="关闭 (Esc)">×</button>' +
+        '</div>' +
+        '<div class="export-controls">' +
+          '<div class="row">' +
+            '<span class="row-label">导出形态</span>' +
+            '<div class="seg">' +
+              '<button type="button" class="seg-btn' + (exportMode === 'clean' ? ' active' : '') + '" data-exp-mode="clean">精简问答</button>' +
+              '<button type="button" class="seg-btn' + (exportMode === 'full' ? ' active' : '') + '" data-exp-mode="full">完整审计</button>' +
+              '<button type="button" class="seg-btn' + (exportMode === 'handoff' ? ' active' : '') + '" data-exp-mode="handoff">新会话交接摘要</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="row">' +
+            '<div>' +
+              '<div class="row-label">默认隐私脱敏</div>' +
+              '<div class="row-sub">自动隐藏本机用户路径（替换为 ~）与常见凭据 Token</div>' +
+            '</div>' +
+            '<button type="button" class="switch' + (exportRedact ? ' on' : '') + '" data-exp-act="toggle-redact" aria-label="切换隐私脱敏"></button>' +
+          '</div>' +
+          '<div class="holo-kv-strip">' +
+            '<span>轮次 <strong>' + (stats.turns || 0) + '</strong></span>' +
+            '<span>工具步数 <strong>' + (stats.toolSteps || 0) + '</strong></span>' +
+            '<span>字符数 <strong>' + formatCompactNum(stats.chars || 0) + '</strong></span>' +
+            '<span>' + (exportRedact ? '已开启脱敏' : '原文未脱敏') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<pre class="export-preview">' +
+          (exportLoading
+            ? '正在本地解析会话日志并生成 Markdown...'
+            : (errMsg ? escHtml(errMsg) : (previewText ? escHtml(previewText) : '当前暂无可导出的会话内容'))) +
+        '</pre>' +
+        '<div class="export-foot">' +
+          '<div style="font-size:11px;color:var(--d-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+            (exportData && exportData.savedPath
+              ? ('<span>已保存：' + escHtml(exportData.savedPath) + '</span> <button type="button" class="mini-act-btn" data-exp-act="reveal-saved">' + uiIcon('folder', 11) + '<span>打开目录</span></button>')
+              : '纯本地解析生成 · 零额外模型请求') +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            '<button type="button" class="pv-btn" data-exp-act="copy"' + (exportLoading || !previewRaw ? ' disabled' : '') + '>' + uiIcon('copy', 12) + ' 复制 Markdown</button>' +
+            '<button type="button" class="pv-btn active" data-exp-act="save"' + (exportLoading || exportSaving || !previewRaw ? ' disabled' : '') + '>' + uiIcon('download', 12) + (exportSaving ? ' 保存中...' : ' 保存为 .md 文件') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  async function fetchExportPreview(saveToFile) {
+    const seq = ++exportFetchSeq;
+    if (!hasNativeBridge()) {
+      exportData = { ok: false, error: '本地桥接未连接，请确认后台守护进程正在运行' };
+      renderExportModal();
+      return;
+    }
+    if (saveToFile) exportSaving = true;
+    else exportLoading = true;
+    renderExportModal();
+    const res = await callNativeBridge('export-session', {
+      conversationId: exportConvId || extractConversationId(),
+      mode: exportMode,
+      redactPaths: exportRedact,
+      saveToFile: Boolean(saveToFile),
+    });
+    if (seq !== exportFetchSeq) return;
+    exportLoading = false;
+    exportSaving = false;
+    if (res) {
+      exportData = res;
+      if (saveToFile) {
+        showToast(res.ok && res.savedPath ? '已导出为 Markdown 文件' : ((res && res.error) || '保存失败'));
+      }
+    }
+    renderExportModal();
+  }
+
+  function openExportModal(convId) {
+    closeFloatingOverlays('export');
+    renderDock();
+    exportConvId = typeof convId === 'string' ? convId : '';
+    exportOpen = true;
+    exportData = null;
+    renderExportModal();
+    fetchExportPreview(false);
+  }
+
+  function closeExportModal() {
+    if (!exportOpen) return;
+    exportOpen = false;
+    exportBackdrop.classList.remove('open');
+  }
+
+  exportBackdrop.addEventListener('click', (e) => {
+    if (e.target === exportBackdrop) {
+      closeExportModal();
+      return;
+    }
+    const modeBtn = e.target.closest('[data-exp-mode]');
+    if (modeBtn) {
+      const m = modeBtn.getAttribute('data-exp-mode');
+      if (m && m !== exportMode) {
+        exportMode = m;
+        fetchExportPreview(false);
+      }
+      return;
+    }
+    const actBtn = e.target.closest('[data-exp-act]');
+    if (!actBtn) return;
+    const act = actBtn.getAttribute('data-exp-act');
+    if (act === 'close') closeExportModal();
+    else if (act === 'toggle-redact') {
+      exportRedact = !exportRedact;
+      fetchExportPreview(false);
+    } else if (act === 'copy') {
+      if (exportData && exportData.markdown) {
+        copyPlainText(exportData.markdown, '已复制 ' + exportData.markdown.length + ' 字符 Markdown');
+      }
+    } else if (act === 'save') {
+      fetchExportPreview(true);
+    } else if (act === 'reveal-saved' && exportData && exportData.savedPath) {
+      callNativeBridge('reveal', exportData.savedPath).then((r) => {
+        showToast(r && r.ok ? '已在资源管理器中定位导出文件' : ((r && r.error) || '打开目录失败'));
+      });
+    }
+  });
+
+  // ---------------- F6 Git 改动审查与悬空快照回退抽屉 ----------------
+  function detectWorkspaceCwd() {
+    const dirs = [];
+    const scope = getActiveChatViewport() || document;
+    const links = scope.querySelectorAll('a[href^="file://"], [data-uri]');
+    for (let i = 0; i < links.length && dirs.length < 24; i++) {
+      const el = links[i];
+      if (el.closest('#' + HOST_ID)) continue;
+      const p = decodeFileUriToPath(el.getAttribute('data-uri') || el.getAttribute('href') || '');
+      if (!p) continue;
+      if (/\\.gemini[\\\\/]antigravity[\\\\/]brain/i.test(p)) continue;
+      const sepIdx = Math.max(p.lastIndexOf('\\\\'), p.lastIndexOf('/'));
+      if (sepIdx > 2) dirs.push(p.slice(0, sepIdx));
+    }
+    if (dirs.length > 0) {
+      // 取最短公共祖先或最短有效目录，通常即为工作区根目录或其直接子目录（git rev-parse 会自动向上寻根）
+      dirs.sort((a, b) => a.length - b.length);
+      return dirs[0];
+    }
+    return state.lastGitCwd || '';
+  }
+
+  function renderUnifiedDiffHtml(patchText) {
+    if (!patchText) return '<div class="cmdp-empty">该文件暂无文本 Diff 内容</div>';
+    const lines = String(patchText).split(/\\r?\\n/);
+    const maxLines = 600;
+    const shown = lines.slice(0, maxLines);
+    let oldLine = 0;
+    let newLine = 0;
+    const out = shown.map((line) => {
+      let cls = 'ctx';
+      let lnOld = '';
+      let lnNew = '';
+      if (line.startsWith('@@')) {
+        cls = 'hunk';
+        const hm = line.match(/^@@\\s+-(\\d+)(?:,\\d+)?\\s+\\+(\\d+)(?:,\\d+)?\\s+@@/);
+        if (hm) {
+          oldLine = parseInt(hm[1], 10) || 0;
+          newLine = parseInt(hm[2], 10) || 0;
+        }
+      } else if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) {
+        cls = 'meta';
+      } else if (line.startsWith('+')) {
+        cls = 'add';
+        if (newLine > 0) lnNew = String(newLine++);
+      } else if (line.startsWith('-')) {
+        cls = 'del';
+        if (oldLine > 0) lnOld = String(oldLine++);
+      } else {
+        if (oldLine > 0) lnOld = String(oldLine++);
+        if (newLine > 0) lnNew = String(newLine++);
+      }
+      return (
+        '<div class="git-diff-line ' + cls + '">' +
+          '<span class="git-diff-ln">' + lnOld + '</span>' +
+          '<span class="git-diff-ln git-diff-ln-r">' + lnNew + '</span>' +
+          '<span class="git-diff-code">' + escHtml(line || ' ') + '</span>' +
+        '</div>'
+      );
+    });
+    if (lines.length > maxLines) {
+      out.push(
+        '<div class="git-diff-line meta">' +
+          '<span class="git-diff-ln"></span><span class="git-diff-ln git-diff-ln-r"></span>' +
+          '<span class="git-diff-code">...（前端已截断，仅展示前 ' + maxLines + ' / ' + lines.length + ' 行）</span>' +
+        '</div>'
+      );
+    }
+    return out.join('');
+  }
+
+  function renderGitDrawer() {
+    gitBackdrop.className = 'git-backdrop' + (gitOpen ? ' open' : '');
+    if (!gitOpen) return;
+
+    const isRepo = Boolean(gitStatusData && gitStatusData.isRepo);
+    const files = (gitStatusData && Array.isArray(gitStatusData.files)) ? gitStatusData.files : [];
+    const totalAdd = files.reduce((s, f) => s + (Number(f.additions) || 0), 0);
+    const totalDel = files.reduce((s, f) => s + (Number(f.deletions) || 0), 0);
+    const branchBadge = isRepo
+      ? ('<span class="pill-badge" style="display:inline-flex;align-items:center;gap:4px;">' + uiIcon('gitBranch', 11) + '<span>' + escHtml(gitStatusData.branch || 'HEAD') + '</span></span>')
+      : '<span class="kbd">未定位仓库</span>';
+
+    let bodyHtml = '';
+    if (gitTab === 'diff') {
+      const filesHtml = gitStatusLoading
+        ? '<div class="cmdp-empty">正在读取工作区 Git 状态...</div>'
+        : (!isRepo
+            ? '<div class="cmdp-empty">未检测到有效 Git 仓库 · 请在上方输入本地工作区目录并点击「加载」</div>'
+            : (files.length === 0
+                ? '<div class="cmdp-empty">工作区非常干净 · 暂无未提交改动</div>'
+                : files.map((f) =>
+                    '<button type="button" class="git-file-item' + (gitSelectedFile === f.path ? ' active' : '') + '" data-git-file="' + escHtml(f.path) + '">' +
+                      '<span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1;">' +
+                        '<span class="git-st-badge">' + escHtml(f.status || 'M') + '</span>' +
+                        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(f.path) + '">' + escHtml(f.path) + '</span>' +
+                      '</span>' +
+                      '<span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">' +
+                        (f.additions > 0 ? ('<span class="git-stat-add">+' + f.additions + '</span>') : '') +
+                        (f.deletions > 0 ? ('<span class="git-stat-del">-' + f.deletions + '</span>') : '') +
+                      '</span>' +
+                    '</button>'
+                  ).join('')));
+
+      const diffBody = gitDiffLoading
+        ? '<div class="cmdp-empty">正在加载 Unified Diff...</div>'
+        : (gitSelectedFile
+            ? renderUnifiedDiffHtml(gitDiffPatch)
+            : '<div class="cmdp-empty">点击上方任意改动文件查看逐行 Diff 预览</div>');
+
+      bodyHtml =
+        '<div class="row" style="font-size:11px;color:var(--d-muted);">' +
+          '<span>共 ' + files.length + ' 个改动文件</span>' +
+          '<span><span class="git-stat-add">+' + totalAdd + '</span> / <span class="git-stat-del">-' + totalDel + '</span></span>' +
+        '</div>' +
+        '<div class="git-file-list">' + filesHtml + '</div>' +
+        '<div class="git-diff-box">' + diffBody + '</div>';
+    } else {
+      const undoBanner = gitUndoBackupSha
+        ? ('<div class="git-undo-banner">' +
+            '<span>已回退至 <code>' + escHtml(gitUndoFromSha.slice(0, 7)) + '</code> · 已自动保存保险快照</span>' +
+            '<button type="button" class="pv-btn active" data-git-act="undo-restore">' + uiIcon('undo', 12) + ' 撤销本次回退</button>' +
+          '</div>')
+        : '';
+      const selBase = gitSelectedFile ? gitSelectedFile.split('/').pop() : '';
+      const snapsHtml = gitSnapLoading
+        ? '<div class="cmdp-empty">正在读取悬空安全快照列表...</div>'
+        : (!isRepo
+            ? '<div class="cmdp-empty">请先定位有效 Git 仓库目录</div>'
+            : (gitSnapshots.length === 0
+                ? '<div class="cmdp-empty">暂无安全快照 · 点击上方「创建安全快照」即可零污染留存工作区现场</div>'
+                : gitSnapshots.map((s) =>
+                    '<div class="git-snap-card">' +
+                      '<div class="row">' +
+                        '<span style="font-weight:600;font-size:12px;display:inline-flex;align-items:center;gap:5px;min-width:0;">' +
+                          uiIcon('history', 12) +
+                          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(s.label || '安全快照') + '</span>' +
+                          (s.isAutoBackup ? '<span class="pill-badge">自动保险</span>' : '') +
+                        '</span>' +
+                        '<span class="kbd">' + escHtml(String(s.sha || '').slice(0, 7)) + '</span>' +
+                      '</div>' +
+                      '<div class="row-sub">' + escHtml(s.branch || '') + ' · ' + escHtml(formatShortTime(s.createdAt)) + ' · ' + (s.filesCount || 0) + ' 个变更文件</div>' +
+                      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                        '<button type="button" class="mini-act-btn" data-git-restore="' + escHtml(s.sha) + '" data-git-scope="all">' + uiIcon('undo', 11) + '<span>整轮回退</span></button>' +
+                        (gitSelectedFile
+                          ? ('<button type="button" class="mini-act-btn" data-git-restore="' + escHtml(s.sha) + '" data-git-scope="file">' + uiIcon('file', 11) + '<span>仅回退 ' + escHtml(selBase) + '</span></button>')
+                          : '') +
+                      '</div>' +
+                    '</div>'
+                  ).join('')));
+
+      bodyHtml =
+        '<div class="row-sub">基于 <code>git stash create</code> 悬空对象，绝不污染提交历史与 stash 栈；回退前强制生成自动保险快照。</div>' +
+        '<div style="display:flex;gap:6px;">' +
+          '<input type="text" class="font-input" id="agy-snap-label" placeholder="快照备注（可选，例如：重构前保存）" />' +
+          '<button type="button" class="pv-btn active" data-git-act="create-snap"' + (!isRepo ? ' disabled' : '') + '>' + uiIcon('plus', 12) + ' 创建安全快照</button>' +
+        '</div>' +
+        undoBanner +
+        '<div class="git-snap-list">' + snapsHtml + '</div>';
+    }
+
+    gitBackdrop.innerHTML =
+      '<div class="git-drawer">' +
+        '<div class="git-head">' +
+          '<div class="head-title">' + uiIcon('gitBranch', 14) + '<span>Git 改动审查</span>' + branchBadge + '</div>' +
+          '<div style="display:flex;align-items:center;gap:5px;">' +
+            '<div class="holo-tabs">' +
+              '<button type="button" class="holo-tab' + (gitTab === 'diff' ? ' active' : '') + '" data-git-tab="diff">改动 Diff</button>' +
+              '<button type="button" class="holo-tab' + (gitTab === 'snapshots' ? ' active' : '') + '" data-git-tab="snapshots">安全快照 (' + gitSnapshots.length + ')</button>' +
+            '</div>' +
+            '<button type="button" class="icon-btn" data-git-act="close" title="关闭 (Esc)">×</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="git-cwd-bar">' +
+          '<input type="text" class="font-input" id="agy-git-cwd" value="' + escHtml(gitCwd) + '" placeholder="输入本地 Git 工作区路径..." />' +
+          '<button type="button" class="mini-act-btn" data-git-act="reload">刷新</button>' +
+        '</div>' +
+        '<div class="git-body">' + bodyHtml + '</div>' +
+      '</div>';
+  }
+
+  async function refreshGitStatus(fileToLoad) {
+    const seq = ++gitStatusSeq;
+    if (!hasNativeBridge() || !gitCwd.trim()) {
+      gitStatusLoading = false;
+      gitDiffLoading = false;
+      renderGitDrawer();
+      return;
+    }
+    if (fileToLoad) gitDiffLoading = true;
+    else gitStatusLoading = true;
+    renderGitDrawer();
+    const res = await callNativeBridge('git-status-diff', { cwd: gitCwd.trim(), file: fileToLoad || '' });
+    if (seq !== gitStatusSeq) return;
+    gitStatusLoading = false;
+    gitDiffLoading = false;
+    if (res && res.ok) {
+      gitStatusData = res;
+      if (res.repoRoot) {
+        gitCwd = res.repoRoot;
+        if (state.lastGitCwd !== res.repoRoot) {
+          state.lastGitCwd = res.repoRoot;
+          saveState(state);
+        }
+      }
+      if (fileToLoad) {
+        gitSelectedFile = fileToLoad;
+        gitDiffPatch = res.patch || '';
+        gitDiffTruncated = Boolean(res.truncated);
+      } else if (gitSelectedFile && !(res.files || []).some((f) => f.path === gitSelectedFile)) {
+        gitSelectedFile = '';
+        gitDiffPatch = '';
+      }
+    } else if (res && res.error) {
+      showToast(res.error);
+    }
+    renderGitDrawer();
+  }
+
+  async function refreshGitSnapshots() {
+    if (!hasNativeBridge() || !gitCwd.trim()) {
+      gitSnapshots = [];
+      gitSnapLoading = false;
+      renderGitDrawer();
+      return;
+    }
+    gitSnapLoading = true;
+    renderGitDrawer();
+    const res = await callNativeBridge('git-snapshot', { cwd: gitCwd.trim(), op: 'list' });
+    gitSnapLoading = false;
+    if (res && res.ok) {
+      gitSnapshots = Array.isArray(res.snapshots) ? res.snapshots : [];
+    }
+    renderGitDrawer();
+  }
+
+  async function openGitDrawer() {
+    closeFloatingOverlays('git');
+    renderDock();
+    gitOpen = true;
+    if (!gitCwd) gitCwd = detectWorkspaceCwd();
+    renderGitDrawer();
+    if (gitCwd) {
+      await refreshGitStatus('');
+      await refreshGitSnapshots();
+    }
+  }
+
+  function closeGitDrawer() {
+    if (!gitOpen) return;
+    gitOpen = false;
+    gitBackdrop.classList.remove('open');
+  }
+
+  gitBackdrop.addEventListener('click', async (e) => {
+    if (e.target === gitBackdrop) {
+      closeGitDrawer();
+      return;
+    }
+    const tabBtn = e.target.closest('[data-git-tab]');
+    if (tabBtn) {
+      gitTab = tabBtn.getAttribute('data-git-tab') || 'diff';
+      renderGitDrawer();
+      if (gitTab === 'snapshots') refreshGitSnapshots();
+      return;
+    }
+    const fileBtn = e.target.closest('[data-git-file]');
+    if (fileBtn) {
+      const fPath = fileBtn.getAttribute('data-git-file') || '';
+      if (fPath) {
+        gitSelectedFile = fPath;
+        await refreshGitStatus(fPath);
+      }
+      return;
+    }
+    const restoreBtn = e.target.closest('[data-git-restore]');
+    if (restoreBtn) {
+      const sha = restoreBtn.getAttribute('data-git-restore') || '';
+      const scope = restoreBtn.getAttribute('data-git-scope') || 'all';
+      const files = scope === 'file' && gitSelectedFile ? [gitSelectedFile] : [];
+      const res = await callNativeBridge('git-snapshot', { cwd: gitCwd.trim(), op: 'restore', sha, files });
+      if (res && res.ok) {
+        gitSnapshots = Array.isArray(res.snapshots) ? res.snapshots : gitSnapshots;
+        gitUndoBackupSha = res.backupSha || '';
+        gitUndoFromSha = sha;
+        gitUndoFiles = files.slice();
+        showToast(files.length > 0 ? ('已回退文件 ' + files[0]) : ('已回退至快照 ' + sha.slice(0, 7)));
+        await refreshGitStatus(gitSelectedFile || '');
+      } else {
+        showToast((res && res.error) || '回退快照失败');
+      }
+      return;
+    }
+    const actBtn = e.target.closest('[data-git-act]');
+    if (!actBtn) return;
+    const act = actBtn.getAttribute('data-git-act');
+    if (act === 'close') {
+      closeGitDrawer();
+    } else if (act === 'reload') {
+      const cwdInp = gitBackdrop.querySelector('#agy-git-cwd');
+      if (cwdInp) gitCwd = cwdInp.value.trim();
+      gitUndoBackupSha = '';
+      await refreshGitStatus('');
+      await refreshGitSnapshots();
+    } else if (act === 'create-snap') {
+      const labelInp = gitBackdrop.querySelector('#agy-snap-label');
+      const label = labelInp ? labelInp.value.trim() : '';
+      const res = await callNativeBridge('git-snapshot', { cwd: gitCwd.trim(), op: 'create', label });
+      if (res && res.ok) {
+        gitSnapshots = Array.isArray(res.snapshots) ? res.snapshots : gitSnapshots;
+        showToast('已创建零污染安全快照 ' + (res.snapshot && res.snapshot.sha ? res.snapshot.sha.slice(0, 7) : ''));
+        renderGitDrawer();
+      } else {
+        showToast((res && res.error) || '创建快照失败');
+      }
+    } else if (act === 'undo-restore' && gitUndoBackupSha) {
+      const targetSha = gitUndoBackupSha;
+      const undoScopeFiles = Array.isArray(gitUndoFiles) ? gitUndoFiles.slice() : [];
+      const res = await callNativeBridge('git-snapshot', { cwd: gitCwd.trim(), op: 'restore', sha: targetSha, files: undoScopeFiles });
+      if (res && res.ok) {
+        gitSnapshots = Array.isArray(res.snapshots) ? res.snapshots : gitSnapshots;
+        gitUndoBackupSha = '';
+        gitUndoFromSha = '';
+        gitUndoFiles = [];
+        showToast('已从自动保险快照无损撤销上次回退');
+        await refreshGitStatus(gitSelectedFile || '');
+      } else {
+        showToast((res && res.error) || '撤销回退失败');
+      }
+    }
+  });
+
+  gitBackdrop.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'agy-git-cwd') {
+      e.preventDefault();
+      gitCwd = e.target.value.trim();
+      refreshGitStatus('').then(() => refreshGitSnapshots());
+    }
+  });
+
+  // ---------------- F8 左侧栏多级父子会话树与子会话实时分屏追踪 ----------------
+  function scrapeNativeSidebarTitles() {
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!sidebar) return;
+    const rows = sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const link = row.querySelector('a[href^="/c/"]');
+      if (!link) continue;
+      const href = String(link.getAttribute('href') || '');
+      const m = href.match(/\\/c\\/([a-zA-Z0-9_-]{4,120})/);
+      if (!m || !m[1]) continue;
+      const cid = m[1];
+      const clone = row.cloneNode(true);
+      clone.querySelectorAll('[data-testid="sidebar-row-shortcut-badge"], [data-agy-injected], button').forEach((n) => n.remove());
+      const raw = (clone.textContent || '').replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s{2,}/g, ' ').trim();
+      const cleaned = raw.replace(/\\s*(?:Ctrl\\+\\d+|\\d+[smhd]|刚刚|今天|昨天)\\s*$/gi, '').trim();
+      if (cleaned) streeNativeTitles.set(cid, cleaned);
+    }
+  }
+
+  function navigateToConversation(convId) {
+    if (!convId) return;
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (sidebar) {
+      const link = sidebar.querySelector('a[href^="/c/' + CSS.escape(convId) + '"]');
+      if (link) {
+        link.click();
+        return;
+      }
+    }
+    try {
+      const sp = new URLSearchParams(location.search || '');
+      sp.delete('tab');
+      const qs = sp.toString();
+      const targetUrl = '/c/' + encodeURIComponent(convId) + (qs ? ('?' + qs) : '');
+      window.history.pushState(null, '', targetUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch (_) {
+      location.href = '/c/' + encodeURIComponent(convId);
+    }
+  }
+
+  async function refreshSessionTree(force) {
+    if (!hasNativeBridge()) return;
+    const now = Date.now();
+    if (!force && streeData && (now - streeLastLoadedAt < 4000)) return;
+    const seq = ++streeSeq;
+    streeLoading = true;
+    const res = await callNativeBridge('get-session-tree', { activeConvId: extractConversationId() });
+    if (seq !== streeSeq) return;
+    streeLoading = false;
+    if (res && res.ok) {
+      streeData = res;
+      streeLastLoadedAt = Date.now();
+      syncSidebarTreeUI();
+      if (streePickOpen) renderStreePickerModal();
+    }
+  }
+
+  function getStreeDisplayTitle(node) {
+    if (!node) return '';
+    if (node.alias) return node.alias;
+    if (node.isSubagent) return node.role || node.title || node.convId;
+    return streeNativeTitles.get(node.convId) || node.title || node.convId;
+  }
+
+  let streeShowArchived = false;
+  let activeKebabCleanup = null;
+
+  function buildSidebarTreeHierarchy(opts = {}) {
+    const includeArchived = opts.includeArchived !== undefined ? Boolean(opts.includeArchived) : streeShowArchived;
+    const activeCid = opts.activeCid !== undefined ? opts.activeCid : extractConversationId();
+    const rawNodes = (streeData && Array.isArray(streeData.nodes)) ? streeData.nodes : [];
+    const rawById = new Map();
+    const rawSessionKids = new Map();
+    let totalArchivedCount = 0;
+    for (const n of rawNodes) {
+      rawById.set(n.convId, n);
+      rawSessionKids.set(n.convId, []);
+      if (!n.isSubagent && n.archived) totalArchivedCount++;
+    }
+    for (const n of rawNodes) {
+      if (!n.isSubagent && n.parentId && rawById.has(n.parentId)) {
+        rawSessionKids.get(n.parentId).push(n);
+      }
+    }
+
+    // 判断某个会话子树是否包含活跃（未归档或当前正打开）的会话节点：
+    // 若父会话已归档但其派生子会话仍在活跃使用，保留该父会话作为树根以维持父子脉络，同时单独隐藏无活跃后代的已归档会话
+    const activeSubtreeMemo = new Map();
+    const hasVisibleUnarchivedSession = (cid, seen = new Set()) => {
+      if (activeSubtreeMemo.has(cid)) return activeSubtreeMemo.get(cid);
+      if (seen.has(cid)) return false;
+      seen.add(cid);
+      const self = rawById.get(cid);
+      if (!self) return false;
+      let keep = !self.archived || (Boolean(activeCid) && self.convId === activeCid);
+      if (!keep) {
+        for (const sk of (rawSessionKids.get(cid) || [])) {
+          if (hasVisibleUnarchivedSession(sk.convId, seen)) {
+            keep = true;
+            break;
+          }
+        }
+      }
+      seen.delete(cid);
+      activeSubtreeMemo.set(cid, keep);
+      return keep;
+    };
+
+    const nodes = includeArchived
+      ? rawNodes
+      : rawNodes.filter((n) => {
+          if (n.isSubagent) {
+            return n.parentId && rawById.has(n.parentId) ? hasVisibleUnarchivedSession(n.parentId) : true;
+          }
+          return hasVisibleUnarchivedSession(n.convId);
+        });
+
+    const byId = new Map();
+    const childrenMap = new Map();
+    const sessionChildrenMap = new Map();
+    const subagentChildrenMap = new Map();
+    for (const n of nodes) {
+      byId.set(n.convId, n);
+      childrenMap.set(n.convId, []);
+      sessionChildrenMap.set(n.convId, []);
+      subagentChildrenMap.set(n.convId, []);
+    }
+    const roots = [];
+    for (const n of nodes) {
+      if (n.parentId && byId.has(n.parentId)) {
+        childrenMap.get(n.parentId).push(n);
+        if (n.isSubagent) subagentChildrenMap.get(n.parentId).push(n);
+        else sessionChildrenMap.get(n.parentId).push(n);
+      } else {
+        roots.push(n);
+      }
+    }
+    for (const kids of childrenMap.values()) {
+      kids.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    }
+    for (const sKids of sessionChildrenMap.values()) {
+      sKids.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    }
+    for (const aKids of subagentChildrenMap.values()) {
+      aKids.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    }
+
+    // 计算整棵父子会话子树最近活跃时间（使拥有最新活跃子会话的父会话树排在最前）
+    const subtreeLatestMemo = new Map();
+    const getSubtreeLatestMs = (cid, seen = new Set()) => {
+      if (subtreeLatestMemo.has(cid)) return subtreeLatestMemo.get(cid);
+      if (seen.has(cid)) return 0;
+      seen.add(cid);
+      const self = byId.get(cid);
+      let best = (self && self.updatedAtMs) || 0;
+      for (const sk of (sessionChildrenMap.get(cid) || [])) {
+        const subBest = getSubtreeLatestMs(sk.convId, seen);
+        if (subBest > best) best = subBest;
+      }
+      seen.delete(cid);
+      subtreeLatestMemo.set(cid, best);
+      return best;
+    };
+    const subtreeHasPinned = (cid, seen = new Set()) => {
+      if (seen.has(cid)) return false;
+      seen.add(cid);
+      const self = byId.get(cid);
+      if (self && self.pinned) return true;
+      for (const sk of (sessionChildrenMap.get(cid) || [])) {
+        if (subtreeHasPinned(sk.convId, seen)) return true;
+      }
+      return false;
+    };
+
+    roots.sort((a, b) => {
+      const aPin = subtreeHasPinned(a.convId) ? 1 : 0;
+      const bPin = subtreeHasPinned(b.convId) ? 1 : 0;
+      if (aPin !== bPin) return bPin - aPin;
+      return getSubtreeLatestMs(b.convId) - getSubtreeLatestMs(a.convId);
+    });
+    return { roots, childrenMap, sessionChildrenMap, subagentChildrenMap, byId, totalArchivedCount };
+  }
+
+  function findMountedNativeSidebarRow(sidebar, convId) {
+    if (!sidebar || !convId) return null;
+    const rows = sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.getAttribute('data-cascade-id') === convId) return r;
+      const link = r.querySelector('a[href^="/c/"]');
+      if (link && String(link.getAttribute('href') || '').includes('/c/' + convId)) return r;
+    }
+    return null;
+  }
+
+  async function ensureNativeSidebarRow(convId) {
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!sidebar || !convId) return { sidebar: null, row: null, restoreScrollTop: null };
+    const immediate = findMountedNativeSidebarRow(sidebar, convId);
+    if (immediate) return { sidebar, row: immediate, restoreScrollTop: null };
+
+    // 若目标会话位于虚拟列表下方且当前原生列表处于隐藏态，静默步进虚拟滚动挂载该行（零视觉闪烁）
+    const maxScroll = Math.max(0, sidebar.scrollHeight - sidebar.clientHeight);
+    if (maxScroll <= 16) return { sidebar, row: null, restoreScrollTop: null };
+    const origScroll = sidebar.scrollTop;
+    const step = Math.max(220, Math.floor(sidebar.clientHeight * 0.78));
+    for (let pos = 0, guard = 0; pos <= maxScroll + step && guard < 14; pos += step, guard++) {
+      sidebar.scrollTop = Math.min(maxScroll, pos);
+      sidebar.dispatchEvent(new Event('scroll'));
+      await new Promise((r) => setTimeout(r, 18));
+      const found = findMountedNativeSidebarRow(sidebar, convId);
+      if (found) {
+        return { sidebar, row: found, restoreScrollTop: origScroll };
+      }
+    }
+    sidebar.scrollTop = origScroll;
+    return { sidebar, row: null, restoreScrollTop: null };
+  }
+
+  function clearActiveKebabAnchor() {
+    if (typeof activeKebabCleanup === 'function') {
+      const fn = activeKebabCleanup;
+      activeKebabCleanup = null;
+      try { fn(); } catch (_) {}
+    }
+  }
+
+  async function triggerTreeRowNativeArchive(convId) {
+    if (!convId) return;
+    const { sidebar, row, restoreScrollTop } = await ensureNativeSidebarRow(convId);
+    const archBtn = row && row.querySelector('[data-testid="conversation-archive-button"]');
+    if (!archBtn) {
+      if (sidebar && restoreScrollTop !== null) sidebar.scrollTop = restoreScrollTop;
+      showToast('该会话已归档或不在原生活跃列表中');
+      return;
+    }
+    archBtn.click();
+    if (sidebar && restoreScrollTop !== null) {
+      setTimeout(() => { try { sidebar.scrollTop = restoreScrollTop; } catch (_) {} }, 60);
+    }
+    if (streeData && Array.isArray(streeData.nodes)) {
+      const target = streeData.nodes.find((n) => n.convId === convId);
+      if (target) target.archived = true;
+    }
+    syncSidebarTreeUI();
+    showToast('已归档对话（可点会话树顶部「归档」随时查看）');
+    setTimeout(() => refreshSessionTree(true), 420);
+    setTimeout(() => refreshSessionTree(true), 1300);
+  }
+
+  async function triggerTreeRowNativeMenu(convId, anchorEl, clientX, clientY) {
+    if (!convId) return;
+    clearActiveKebabAnchor();
+    hideCtxMenu();
+
+    let targetX = (typeof clientX === 'number' && clientX > 0) ? clientX : 180;
+    let targetY = (typeof clientY === 'number' && clientY > 0) ? clientY : 180;
+    if (anchorEl && anchorEl.getBoundingClientRect) {
+      const ar = anchorEl.getBoundingClientRect();
+      if (ar.width > 0 || ar.height > 0) {
+        targetX = Math.round(ar.left);
+        targetY = Math.round(ar.top);
+      } else {
+        const hostRow = anchorEl.closest && anchorEl.closest('[data-stree-node]');
+        if (hostRow) {
+          const rr = hostRow.getBoundingClientRect();
+          if (rr.width > 0 || rr.height > 0) {
+            targetX = Math.max(16, Math.round(rr.right - 28));
+            targetY = Math.round(rr.top + 4);
+          }
+        }
+      }
+    }
+
+    const node = streeData && Array.isArray(streeData.nodes)
+      ? streeData.nodes.find((n) => n.convId === convId)
+      : null;
+
+    if (!node || !node.isSubagent) {
+      const { sidebar, row, restoreScrollTop } = await ensureNativeSidebarRow(convId);
+      const kebab = row && row.querySelector('[data-testid="conversation-kebab"]');
+      if (kebab) {
+        kebab.style.transform = '';
+        const kr = kebab.getBoundingClientRect();
+        const dx = Math.round(targetX - kr.left);
+        const dy = Math.round(targetY - kr.top);
+        kebab.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+        kebab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        kebab.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+        kebab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 }));
+
+        if (state.langZh) {
+          requestAnimationFrame(() => applyI18n(document.body));
+          setTimeout(() => { if (state.langZh) applyI18n(document.body); }, 32);
+        }
+
+        const onMenuActionCapture = (ev) => {
+          const t = ev.target && (ev.target.nodeType === 1 ? ev.target : ev.target.parentElement);
+          const mi = t && t.closest && t.closest('[role="menuitem"]');
+          if (!mi) return;
+          const label = String(mi.textContent || '').trim();
+          if (/^(Archive|归档|Archive Conversation|归档对话)$/i.test(label) && node) {
+            node.archived = true;
+            setTimeout(() => syncSidebarTreeUI(), 80);
+          }
+          setTimeout(() => {
+            scrapeNativeSidebarTitles();
+            refreshSessionTree(true);
+            if (state.langZh) applyI18n(document.body);
+          }, 380);
+          setTimeout(() => {
+            scrapeNativeSidebarTitles();
+            refreshSessionTree(true);
+          }, 1450);
+        };
+        document.addEventListener('click', onMenuActionCapture, true);
+
+        let pollCount = 0;
+        const closePoll = setInterval(() => {
+          pollCount++;
+          if (!document.querySelector('[role="menu"]') || pollCount > 160) {
+            clearActiveKebabAnchor();
+          } else if (state.langZh) {
+            // 确保悬停展开的二级子菜单（Copy / Fork / Split）同样实时完成汉化
+            applyI18n(document.body);
+          }
+        }, 180);
+
+        activeKebabCleanup = () => {
+          clearInterval(closePoll);
+          document.removeEventListener('click', onMenuActionCapture, true);
+          try { kebab.style.transform = ''; } catch (_) {}
+          if (sidebar && restoreScrollTop !== null) {
+            try { sidebar.scrollTop = restoreScrollTop; } catch (_) {}
+          }
+        };
+        return;
+      }
+      if (sidebar && restoreScrollTop !== null) {
+        try { sidebar.scrollTop = restoreScrollTop; } catch (_) {}
+      }
+    }
+
+    // 降级菜单：针对已归档父节点或子智能体（不在原生未归档列表中），提供会话树专属右键菜单
+    showCtxMenu(
+      {
+        kind: 'stree-fallback',
+        convId,
+        title: getStreeDisplayTitle(node || { convId }),
+        isSubagent: Boolean(node && node.isSubagent),
+        clientX: targetX,
+        clientY: targetY,
+      },
+      targetX,
+      targetY,
+    );
+  }
+
+  function renderSidebarTreeOverlay(overlayEl) {
+    if (!overlayEl) return;
+    const activeCid = extractConversationId();
+    // collapsedSet 控制「父会话 -> 子会话」（默认不在此集合 = 默认展开父子会话）
+    const collapsedSet = new Set((streeData && Array.isArray(streeData.collapsedIds)) ? streeData.collapsedIds : []);
+    // expandedSubSet 控制「子智能体 Subagents」（默认不在此集合 = 默认折叠子智能体）
+    const expandedSubSet = new Set((streeData && Array.isArray(streeData.expandedSubagentIds)) ? streeData.expandedSubagentIds : []);
+    if (!streeData) {
+      overlayEl.innerHTML = '<div class="agy-stree-empty">' + (streeLoading ? '正在扫描本地多级父子会话树...' : '暂无本地会话记录') + '</div>';
+      return;
+    }
+    const { roots, sessionChildrenMap, subagentChildrenMap } = buildSidebarTreeHierarchy();
+    if (roots.length === 0) {
+      overlayEl.innerHTML = '<div class="agy-stree-empty">暂无可显示的会话树节点</div>';
+      return;
+    }
+
+    const chevSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+    const eyeSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 8s2.4-4.2 6.2-4.2S14.2 8 14.2 8s-2.4 4.2-6.2 4.2S1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.8"/></svg>';
+    const branchSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="11.5" cy="6.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><path d="M4.5 5v6M6 3.5h3a2.5 2.5 0 0 1 2.5 2.5v-.5"/></svg>';
+    const editSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.6l2.2 2.2-7.8 7.8-2.8.6.6-2.8 7.8-7.8Z"/></svg>';
+    const archiveSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="3" rx="1"/><path d="M3.2 5.5v7a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1v-7M6.3 8.5h3.4"/></svg>';
+    const moreSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.5" cy="8" r="1.25"/></svg>';
+    const botMiniSvg = '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="11" height="8.5" rx="2"/><path d="M8 2v2.5M5.8 8.5h.01M10.2 8.5h.01"/></svg>';
+
+    const parts = [];
+    const childSessCnt = streeData.totalChildSessions || 0;
+    const subCnt = streeData.totalSubagents || 0;
+    parts.push(
+      '<div class="agy-stree-sec">' +
+        '<span>父子会话树</span>' +
+        '<span>' + childSessCnt + ' 子会话 · ' + subCnt + ' 子智能体(默认折叠)</span>' +
+      '</div>'
+    );
+
+    const visited = new Set();
+    const renderSubagentRow = (subNode, depth) => {
+      if (!subNode || visited.has(subNode.convId)) return;
+      visited.add(subNode.convId);
+      const isActive = activeCid && subNode.convId === activeCid;
+      const title = getStreeDisplayTitle(subNode);
+      const padLeft = 6 + depth * 14;
+      const isRunning = subNode.status === 'running';
+      const statusDot = '<span class="agy-stree-dot ' + (isRunning ? 'running' : 'completed') + '" title="' + (isRunning ? '子智能体运行中' : '子智能体已完成') + '"></span>';
+      const tipParts = [title, '子智能体 (' + (isRunning ? '运行中' : '已完成') + ')'];
+      if (subNode.updatedAt) tipParts.push(formatShortTime(subNode.updatedAt));
+      parts.push(
+        '<div class="agy-stree-row' + (isActive ? ' active' : '') + ' is-child is-subagent" style="padding-left:' + padLeft + 'px;--stree-depth:' + depth + ';" data-stree-node="' + escHtml(subNode.convId) + '" data-stree-sub="1" title="' + escHtml(tipParts.join(' · ')) + '">' +
+          '<span class="agy-stree-chev-spacer">' + statusDot + '</span>' +
+          '<span class="agy-stree-title">' + escHtml(title) + '</span>' +
+          '<span class="agy-stree-acts">' +
+            '<button type="button" class="agy-stree-act-btn" data-stree-act="feed" data-stree-id="' + escHtml(subNode.convId) + '" title="右侧分屏实时查看轨迹">' + eyeSvg + '</button>' +
+            '<button type="button" class="agy-stree-act-btn" data-stree-act="alias" data-stree-id="' + escHtml(subNode.convId) + '" title="设置本地显示别名">' + editSvg + '</button>' +
+          '</span>' +
+        '</div>'
+      );
+    };
+
+    const walkSession = (node, depth) => {
+      if (!node || visited.has(node.convId) || depth > 5) return;
+      visited.add(node.convId);
+      const sKids = sessionChildrenMap.get(node.convId) || [];
+      const aKids = subagentChildrenMap.get(node.convId) || [];
+      const hasSessionKids = sKids.length > 0;
+      const hasSubKids = aKids.length > 0;
+      const hasRunningSub = aKids.some((a) => a.status === 'running');
+
+      // 父子会话默认展开（!collapsedSet.has），子智能体默认折叠（expandedSubSet.has）
+      const isSessionCollapsed = hasSessionKids && collapsedSet.has(node.convId);
+      const isSubExpanded = hasSubKids && expandedSubSet.has(node.convId);
+      const isActive = activeCid && node.convId === activeCid;
+      const title = getStreeDisplayTitle(node);
+      const padLeft = 6 + depth * 14;
+      const shortTime = formatShortTime(node.updatedAt);
+
+      let chevHtml = '';
+      if (hasSessionKids) {
+        chevHtml = '<button type="button" class="agy-stree-chev' + (isSessionCollapsed ? ' collapsed' : '') + '" data-stree-toggle="' + escHtml(node.convId) + '" title="' + (isSessionCollapsed ? '展开子会话' : '收起子会话') + '">' + chevSvg + '</button>';
+      } else if (hasSubKids) {
+        chevHtml = '<button type="button" class="agy-stree-chev' + (!isSubExpanded ? ' collapsed' : '') + '" data-stree-subtoggle="' + escHtml(node.convId) + '" title="' + (isSubExpanded ? '收起子智能体' : ('展开 ' + aKids.length + ' 个子智能体')) + '">' + chevSvg + '</button>';
+      } else if (depth > 0) {
+        chevHtml = '<span class="agy-stree-chev-spacer"><span class="agy-stree-child-glyph">↳</span></span>';
+      } else {
+        chevHtml = '<span class="agy-stree-chev-spacer"></span>';
+      }
+
+      let badgeHtml = '';
+      if (hasSessionKids) {
+        badgeHtml = '<span class="agy-stree-cnt has-session-kids" title="包含 ' + sKids.length + ' 个子会话">↳' + sKids.length + '</span>';
+      } else if (hasSubKids) {
+        badgeHtml =
+          '<span class="agy-stree-cnt" data-stree-subtoggle="' + escHtml(node.convId) + '" title="' + (isSubExpanded ? '点击收起子智能体' : ('点击展开 ' + aKids.length + ' 个子智能体')) + '">' +
+            (hasRunningSub ? '<span class="agy-stree-dot running"></span>' : botMiniSvg) +
+            '<span>' + aKids.length + '</span>' +
+          '</span>';
+      }
+
+      const tipParts = [title];
+      if (depth > 0) tipParts.push('子会话');
+      if (node.archived) tipParts.push('已归档父会话');
+      if (node.workspace) tipParts.push('工作区: ' + node.workspace);
+      if (shortTime) tipParts.push(shortTime);
+
+      parts.push(
+        '<div class="agy-stree-row' + (isActive ? ' active' : '') + (depth > 0 ? ' is-child' : '') + (node.archived ? ' is-archived-node' : '') + '" style="padding-left:' + padLeft + 'px;--stree-depth:' + depth + ';" data-stree-node="' + escHtml(node.convId) + '" data-stree-sub="0" title="' + escHtml(tipParts.join(' · ')) + '">' +
+          chevHtml +
+          '<span class="agy-stree-title">' + escHtml(title) + '</span>' +
+          (node.archived ? '<span class="agy-stree-arch-tag">已归档</span>' : '') +
+          badgeHtml +
+          (shortTime ? ('<span class="agy-stree-time">' + escHtml(shortTime) + '</span>') : '') +
+          '<span class="agy-stree-acts">' +
+            '<button type="button" class="agy-stree-act-btn" data-stree-act="feed" data-stree-id="' + escHtml(node.convId) + '" title="右侧分屏实时查看轨迹">' + eyeSvg + '</button>' +
+            '<button type="button" class="agy-stree-act-btn" data-stree-act="parent" data-stree-id="' + escHtml(node.convId) + '" title="调整父子会话层级 / 本地别名">' + branchSvg + '</button>' +
+            (!node.archived ? ('<button type="button" class="agy-stree-act-btn" data-stree-act="archive" data-stree-id="' + escHtml(node.convId) + '" title="归档此对话">' + archiveSvg + '</button>') : '') +
+            '<button type="button" class="agy-stree-act-btn" data-stree-act="menu" data-stree-id="' + escHtml(node.convId) + '" title="更多操作（重命名 / 置顶 / 分叉 / 归档 / 删除）">' + moreSvg + '</button>' +
+          '</span>' +
+        '</div>'
+      );
+
+      if (hasSessionKids && !isSessionCollapsed) {
+        for (const sk of sKids) {
+          walkSession(sk, depth + 1);
+        }
+        // 若该父会话同时拥有子会话与子智能体，把子智能体收纳为默认折叠的紧凑分组行，绝不抢占子会话视觉主次
+        if (hasSubKids) {
+          const subGroupDepth = depth + 1;
+          const subPadLeft = 6 + subGroupDepth * 14;
+          parts.push(
+            '<button type="button" class="agy-stree-subgroup" style="padding-left:' + subPadLeft + 'px;--stree-depth:' + subGroupDepth + ';" data-stree-subtoggle="' + escHtml(node.convId) + '" title="' + (isSubExpanded ? '收起子智能体列表' : '展开查看该会话派生的子智能体') + '">' +
+              '<span class="agy-stree-chev' + (!isSubExpanded ? ' collapsed' : '') + '">' + chevSvg + '</span>' +
+              (hasRunningSub ? '<span class="agy-stree-dot running"></span>' : botMiniSvg) +
+              '<span>子智能体 (' + aKids.length + ')</span>' +
+            '</button>'
+          );
+          if (isSubExpanded) {
+            for (const ak of aKids) {
+              renderSubagentRow(ak, depth + 2);
+            }
+          }
+        }
+      } else if (!hasSessionKids && hasSubKids && isSubExpanded) {
+        for (const ak of aKids) {
+          renderSubagentRow(ak, depth + 1);
+        }
+      }
+    };
+
+    for (const r of roots) {
+      if (r.isSubagent) renderSubagentRow(r, 0);
+      else walkSession(r, 0);
+    }
+    overlayEl.innerHTML = parts.join('');
+  }
+
+  function syncNativeRowChildBadges(sidebar) {
+    if (!sidebar || !streeData) return;
+    const { sessionChildrenMap, subagentChildrenMap, byId } = buildSidebarTreeHierarchy();
+    const rows = sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const link = row.querySelector('a[href^="/c/"]');
+      if (!link) continue;
+      const m = String(link.getAttribute('href') || '').match(/\\/c\\/([a-zA-Z0-9_-]{4,120})/);
+      const cid = m ? m[1] : '';
+      const existing = row.querySelector('[data-agy-injected="sidebar-child-pill"]');
+      const sKids = cid ? (sessionChildrenMap.get(cid) || []) : [];
+      const aKids = cid ? (subagentChildrenMap.get(cid) || []) : [];
+      const selfNode = cid ? byId.get(cid) : null;
+      const isChildSess = Boolean(selfNode && selfNode.isChildSession);
+      const totalCnt = sKids.length + aKids.length;
+
+      if (totalCnt === 0 && !isChildSess) {
+        if (existing) existing.remove();
+        continue;
+      }
+
+      const label = sKids.length > 0
+        ? ('↳ ' + sKids.length)
+        : (isChildSess && aKids.length === 0 ? '↳ 子' : ('↳ ' + aKids.length));
+      const tip = sKids.length > 0
+        ? ('包含 ' + sKids.length + ' 个子会话' + (aKids.length > 0 ? ('与 ' + aKids.length + ' 个子智能体') : '') + '（点击切至会话树查看）')
+        : (isChildSess
+            ? ('隶属父会话树' + (aKids.length > 0 ? (' · 含 ' + aKids.length + ' 个子智能体') : '') + '（点击切至会话树查看）')
+            : ('包含 ' + aKids.length + ' 个子智能体（点击切至会话树按需展开）'));
+
+      const statusHost = row.querySelector('.agy-row-status') || row;
+      if (existing) {
+        if (existing.parentElement !== statusHost) {
+          statusHost.insertBefore(existing, statusHost.firstChild);
+        }
+        if (existing.textContent !== label) existing.textContent = label;
+        existing.title = tip;
+        existing.classList.toggle('is-session-pill', sKids.length > 0 || isChildSess);
+        continue;
+      }
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'agy-stree-native-pill' + ((sKids.length > 0 || isChildSess) ? ' is-session-pill' : '');
+      pill.setAttribute('data-agy-injected', 'sidebar-child-pill');
+      pill.setAttribute('data-agy-no-i18n', '1');
+      pill.setAttribute('data-stree-jump-parent', cid);
+      pill.title = tip;
+      pill.textContent = label;
+      pill.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        state.sidebarTreeMode = 'tree';
+        saveState(state);
+        syncSidebarTreeUI();
+        refreshSessionTree(true);
+      });
+      statusHost.insertBefore(pill, statusHost.firstChild);
+    }
+  }
+
+  function cleanupSidebarTree() {
+    clearActiveKebabAnchor();
+    isUpdatingInjected = true;
+    try {
+      document.querySelectorAll('[data-agy-injected="sidebar-tree-bar"], [data-agy-injected="sidebar-tree-view"], [data-agy-injected="sidebar-child-pill"]').forEach((el) => el.remove());
+      const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+      if (sidebar) sidebar.style.visibility = '';
+    } finally {
+      isUpdatingInjected = false;
+    }
+  }
+
+  function syncSidebarTreeUI() {
+    if (state.theme === 'native') {
+      cleanupSidebarTree();
+      return;
+    }
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!sidebar || !sidebar.parentElement) return;
+    const hostParent = sidebar.parentElement;
+
+    scrapeNativeSidebarTitles();
+    if (!streeData && !streeLoading && hasNativeBridge()) {
+      refreshSessionTree(false);
+    }
+
+    isUpdatingInjected = true;
+    try {
+      let bar = hostParent.querySelector('[data-agy-injected="sidebar-tree-bar"]');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'agy-stree-bar';
+        bar.setAttribute('data-agy-injected', 'sidebar-tree-bar');
+        bar.setAttribute('data-agy-no-i18n', '1');
+        hostParent.insertBefore(bar, sidebar);
+        bar.addEventListener('click', (e) => {
+          const modeBtn = e.target.closest('[data-stree-mode]');
+          if (modeBtn) {
+            const m = modeBtn.getAttribute('data-stree-mode') === 'tree' ? 'tree' : 'native';
+            if (state.sidebarTreeMode !== m) {
+              state.sidebarTreeMode = m;
+              saveState(state);
+              syncSidebarTreeUI();
+              if (m === 'tree') refreshSessionTree(true);
+            }
+            return;
+          }
+          const archToggleBtn = e.target.closest('[data-stree-archived-toggle]');
+          if (archToggleBtn) {
+            streeShowArchived = !streeShowArchived;
+            syncSidebarTreeUI();
+            showToast(streeShowArchived ? '已显示已归档会话' : '已隐藏独立归档会话');
+            return;
+          }
+          const refBtn = e.target.closest('[data-stree-refresh]');
+          if (refBtn) {
+            refreshSessionTree(true);
+            showToast('已刷新多级父子会话树');
+          }
+        });
+      }
+
+      const childSessTotal = (streeData && streeData.totalChildSessions) || 0;
+      const archivedTotal = streeData
+        ? ((streeData.nodes || []).filter((n) => !n.isSubagent && n.archived).length)
+        : 0;
+      const isTree = state.sidebarTreeMode === 'tree';
+      bar.innerHTML =
+        '<div class="agy-stree-seg">' +
+          '<button type="button" class="agy-stree-seg-btn' + (!isTree ? ' active' : '') + '" data-stree-mode="native">原生列表</button>' +
+          '<button type="button" class="agy-stree-seg-btn' + (isTree ? ' active' : '') + '" data-stree-mode="tree">会话树' + (childSessTotal > 0 ? (' (' + childSessTotal + ')') : '') + '</button>' +
+        '</div>' +
+        '<div class="agy-stree-bar-tools">' +
+          (isTree && archivedTotal > 0
+            ? ('<button type="button" class="agy-stree-mini-btn' + (streeShowArchived ? ' active' : '') + '" data-stree-archived-toggle="1" title="' + (streeShowArchived ? '点击隐藏已归档对话' : ('点击显示 ' + archivedTotal + ' 个已归档对话')) + '">归档 ' + archivedTotal + '</button>')
+            : '') +
+          '<button type="button" class="agy-stree-mini-btn" data-stree-refresh="1" title="重新扫描父子会话树">↻</button>' +
+        '</div>';
+
+      let overlay = hostParent.querySelector('[data-agy-injected="sidebar-tree-view"]');
+      if (isTree) {
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.className = 'agy-stree-overlay';
+          overlay.setAttribute('data-agy-injected', 'sidebar-tree-view');
+          overlay.setAttribute('data-agy-no-i18n', '1');
+          hostParent.appendChild(overlay);
+          overlay.addEventListener('click', async (e) => {
+            const subToggleBtn = e.target.closest('[data-stree-subtoggle]');
+            if (subToggleBtn) {
+              e.stopPropagation();
+              const cid = subToggleBtn.getAttribute('data-stree-subtoggle');
+              if (cid) {
+                const res = await callNativeBridge('update-session-tree', { op: 'toggle-subagents', convId: cid });
+                if (res && res.ok && streeData) {
+                  streeData.expandedSubagentIds = res.expandedSubagentIds || [];
+                  renderSidebarTreeOverlay(overlay);
+                }
+              }
+              return;
+            }
+            const toggleBtn = e.target.closest('[data-stree-toggle]');
+            if (toggleBtn) {
+              e.stopPropagation();
+              const cid = toggleBtn.getAttribute('data-stree-toggle');
+              if (cid) {
+                const res = await callNativeBridge('update-session-tree', { op: 'toggle-collapse', convId: cid });
+                if (res && res.ok && streeData) {
+                  streeData.collapsedIds = res.collapsedIds || [];
+                  renderSidebarTreeOverlay(overlay);
+                }
+              }
+              return;
+            }
+            const actBtn = e.target.closest('[data-stree-act]');
+            if (actBtn) {
+              e.stopPropagation();
+              const act = actBtn.getAttribute('data-stree-act');
+              const cid = actBtn.getAttribute('data-stree-id') || '';
+              if (!cid) return;
+              const node = streeData && (streeData.nodes || []).find((n) => n.convId === cid);
+              if (act === 'feed') {
+                openSubsessionFeedDrawer(cid, getStreeDisplayTitle(node || { convId: cid }));
+              } else if (act === 'parent') {
+                openStreePickerModal(cid, 'parent');
+              } else if (act === 'alias') {
+                openStreePickerModal(cid, 'alias');
+              } else if (act === 'archive') {
+                await triggerTreeRowNativeArchive(cid);
+              } else if (act === 'menu') {
+                await triggerTreeRowNativeMenu(cid, actBtn, e.clientX, e.clientY);
+              }
+              return;
+            }
+            const row = e.target.closest('[data-stree-node]');
+            if (row) {
+              const cid = row.getAttribute('data-stree-node') || '';
+              const isSub = row.getAttribute('data-stree-sub') === '1';
+              if (!cid) return;
+              const node = streeData && (streeData.nodes || []).find((n) => n.convId === cid);
+              if (isSub) {
+                openSubsessionFeedDrawer(cid, getStreeDisplayTitle(node || { convId: cid }));
+              } else {
+                navigateToConversation(cid);
+                setTimeout(() => syncSidebarTreeUI(), 180);
+              }
+            }
+          });
+          overlay.addEventListener('contextmenu', async (e) => {
+            const row = e.target && e.target.closest && e.target.closest('[data-stree-node]');
+            if (!row) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const cid = row.getAttribute('data-stree-node') || '';
+            if (!cid) return;
+            await triggerTreeRowNativeMenu(cid, null, e.clientX, e.clientY);
+          });
+        }
+        sidebar.style.visibility = 'hidden';
+        renderSidebarTreeOverlay(overlay);
+      } else {
+        if (overlay) overlay.remove();
+        sidebar.style.visibility = '';
+        syncNativeRowChildBadges(sidebar);
+      }
+    } finally {
+      isUpdatingInjected = false;
+    }
+  }
+
+  function toggleSidebarTreeMode(forceMode) {
+    const next = (forceMode === 'tree' || forceMode === 'native')
+      ? forceMode
+      : (state.sidebarTreeMode === 'tree' ? 'native' : 'tree');
+    state.sidebarTreeMode = next;
+    saveState(state);
+    syncSidebarTreeUI();
+    if (next === 'tree') refreshSessionTree(true);
+    showToast(next === 'tree' ? '已切换至左侧栏多级父子会话树' : '已切换回原生会话列表');
+    return next;
+  }
+
+  function stopSubfeedAutoTimer() {
+    if (subfeedAutoTimer) {
+      clearInterval(subfeedAutoTimer);
+      subfeedAutoTimer = null;
+    }
+  }
+
+  function renderSubsessionFeedDrawer() {
+    subfeedBackdrop.className = 'subfeed-backdrop' + (subfeedOpen ? ' open' : '');
+    if (!subfeedOpen) return;
+    const d = subfeedData;
+    const statusBadge = d && d.ok
+      ? (d.status === 'running'
+          ? '<span class="pill-badge" style="color:#38BDF8;border-color:rgba(56,189,248,0.45);">运行中</span>'
+          : '<span class="holo-badge-verified">已完成</span>')
+      : '<span class="kbd">加载中</span>';
+
+    let listHtml = '';
+    if (subfeedLoading && !d) {
+      listHtml = '<div class="cmdp-empty">正在读取子会话本地轨迹...</div>';
+    } else if (!d || !d.ok) {
+      listHtml = '<div class="cmdp-empty">' + escHtml((d && d.error) || '暂无子会话轨迹数据') + '</div>';
+    } else if (!Array.isArray(d.turns) || d.turns.length === 0) {
+      listHtml = '<div class="cmdp-empty">该子会话尚未产生可读对话步骤</div>';
+    } else {
+      listHtml = d.turns.map((it) =>
+        '<div class="subfeed-item kind-' + escHtml(it.kind || 'assistant') + '">' +
+          '<div class="subfeed-item-head">' +
+            '<span>' + escHtml(it.label || it.kind) + '</span>' +
+            '<span>' + escHtml(formatShortTime(it.ts)) + '</span>' +
+          '</div>' +
+          '<div class="subfeed-item-body">' + escHtml(it.text || '') + '</div>' +
+        '</div>'
+      ).join('');
+    }
+
+    subfeedBackdrop.innerHTML =
+      '<div class="subfeed-drawer">' +
+        '<div class="git-head">' +
+          '<div class="head-title" style="min-width:0;">' +
+            uiIcon('layers', 14) +
+            '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(subfeedTitle || subfeedConvId) + '</span>' +
+            statusBadge +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' +
+            '<button type="button" class="mini-act-btn" data-subfeed-act="open-native" title="直接切换到此原生全屏会话">' + uiIcon('external', 11) + '<span>全屏打开</span></button>' +
+            '<button type="button" class="mini-act-btn" data-subfeed-act="export" title="导出此子会话 Markdown">' + uiIcon('download', 11) + '</button>' +
+            '<button type="button" class="mini-act-btn" data-subfeed-act="refresh" title="刷新轨迹">↻</button>' +
+            '<button type="button" class="icon-btn" data-subfeed-act="close" title="关闭 (Esc)">×</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="git-cwd-bar" style="justify-content:space-between;font-size:10.5px;color:var(--d-muted);">' +
+          '<span style="font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">ID: ' + escHtml(subfeedConvId) + '</span>' +
+          (d && d.ok ? ('<span>' + (d.totalTurns || 0) + ' 轮 · ' + (d.totalToolSteps || 0) + ' 工具步</span>') : '') +
+        '</div>' +
+        '<div class="subfeed-list">' + listHtml + '</div>' +
+      '</div>';
+  }
+
+  async function refreshSubsessionFeed() {
+    if (!hasNativeBridge() || !subfeedConvId) return;
+    const seq = ++subfeedSeq;
+    subfeedLoading = true;
+    renderSubsessionFeedDrawer();
+    const res = await callNativeBridge('read-subsession-feed', { conversationId: subfeedConvId, limit: 40 });
+    if (seq !== subfeedSeq) return;
+    subfeedLoading = false;
+    subfeedData = res;
+    renderSubsessionFeedDrawer();
+    if (res && res.ok && res.status === 'running' && subfeedOpen) {
+      if (!subfeedAutoTimer) {
+        subfeedAutoTimer = setInterval(() => {
+          if (subfeedOpen) refreshSubsessionFeed();
+          else stopSubfeedAutoTimer();
+        }, 3500);
+      }
+    } else {
+      stopSubfeedAutoTimer();
+    }
+  }
+
+  function openSubsessionFeedDrawer(convId, title) {
+    if (!convId) return;
+    closeFloatingOverlays('subfeed');
+    renderDock();
+    subfeedConvId = convId;
+    subfeedTitle = title || convId;
+    subfeedData = null;
+    subfeedOpen = true;
+    stopSubfeedAutoTimer();
+    renderSubsessionFeedDrawer();
+    refreshSubsessionFeed();
+  }
+
+  function closeSubsessionFeedDrawer() {
+    if (!subfeedOpen) return;
+    subfeedOpen = false;
+    stopSubfeedAutoTimer();
+    subfeedBackdrop.classList.remove('open');
+  }
+
+  subfeedBackdrop.addEventListener('click', (e) => {
+    if (e.target === subfeedBackdrop) {
+      closeSubsessionFeedDrawer();
+      return;
+    }
+    const actBtn = e.target.closest('[data-subfeed-act]');
+    if (!actBtn) return;
+    const act = actBtn.getAttribute('data-subfeed-act');
+    if (act === 'close') closeSubsessionFeedDrawer();
+    else if (act === 'refresh') refreshSubsessionFeed();
+    else if (act === 'export' && subfeedConvId) {
+      const cid = subfeedConvId;
+      closeSubsessionFeedDrawer();
+      openExportModal(cid);
+    } else if (act === 'open-native' && subfeedConvId) {
+      const cid = subfeedConvId;
+      closeSubsessionFeedDrawer();
+      navigateToConversation(cid);
+    }
+  });
+
+  function renderStreePickerModal() {
+    streePickBackdrop.className = 'stree-pick-backdrop' + (streePickOpen ? ' open' : '');
+    if (!streePickOpen) return;
+    const nodes = (streeData && Array.isArray(streeData.nodes)) ? streeData.nodes : [];
+    const targetNode = nodes.find((n) => n.convId === streePickTargetId);
+    const targetTitle = getStreeDisplayTitle(targetNode || { convId: streePickTargetId });
+
+    if (streePickMode === 'alias') {
+      const curAlias = (targetNode && targetNode.alias) || '';
+      streePickBackdrop.innerHTML =
+        '<div class="stree-pick-modal">' +
+          '<div class="git-head">' +
+            '<div class="head-title">' + uiIcon('layers', 13) + '<span>设置会话本地别名</span></div>' +
+            '<button type="button" class="icon-btn" data-stpick-close="1">×</button>' +
+          '</div>' +
+          '<div style="padding:12px 14px;display:flex;flex-direction:column;gap:9px;">' +
+            '<div class="row-sub">原会话：' + escHtml(targetNode ? targetNode.rawTitle : streePickTargetId) + '</div>' +
+            '<input type="text" class="font-input" id="agy-stpick-alias" value="' + escHtml(curAlias) + '" placeholder="输入易读显示名（留空则恢复默认标题）" maxlength="64" />' +
+            '<div style="display:flex;justify-content:flex-end;gap:6px;">' +
+              '<button type="button" class="mini-act-btn" data-stpick-close="1">取消</button>' +
+              '<button type="button" class="pv-btn active" data-stpick-save-alias="1">保存别名</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      const inp = streePickBackdrop.querySelector('#agy-stpick-alias');
+      if (inp) inp.focus();
+      return;
+    }
+
+    // parent picker mode：过滤掉自身与所有后代（前端提前规避循环嵌套）
+    const { childrenMap } = buildSidebarTreeHierarchy();
+    const blocked = new Set([streePickTargetId]);
+    const collectDesc = (id) => {
+      for (const k of (childrenMap.get(id) || [])) {
+        if (!blocked.has(k.convId)) {
+          blocked.add(k.convId);
+          collectDesc(k.convId);
+        }
+      }
+    };
+    collectDesc(streePickTargetId);
+
+    const q = streePickQuery.trim().toLowerCase();
+    const candidates = nodes.filter((n) => {
+      if (blocked.has(n.convId) || n.isSubagent) return false;
+      if (!q) return true;
+      const hay = (getStreeDisplayTitle(n) + ' ' + (n.workspace || '') + ' ' + n.convId).toLowerCase();
+      return hay.includes(q);
+    }).slice(0, 35);
+
+    const isNested = Boolean(targetNode && (targetNode.isManualParent || targetNode.isChildSession));
+    const listHtml = candidates.length > 0
+      ? candidates.map((n) =>
+          '<button type="button" class="stree-pick-item" data-stpick-parent="' + escHtml(n.convId) + '">' +
+            '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">' + escHtml(getStreeDisplayTitle(n)) + '</span>' +
+            '<span class="cmdp-hit-meta">' + (n.workspace ? ('<span class="pill-badge">' + escHtml(n.workspace) + '</span>') : '') + '<span>' + escHtml(formatShortTime(n.updatedAt)) + '</span></span>' +
+          '</button>'
+        ).join('')
+      : '<div class="cmdp-empty">未找到可选的父会话</div>';
+
+    streePickBackdrop.innerHTML =
+      '<div class="stree-pick-modal">' +
+        '<div class="git-head">' +
+          '<div class="head-title">' + uiIcon('gitBranch', 13) + '<span>将「' + escHtml(targetTitle.slice(0, 22)) + '」挂为子会话</span></div>' +
+          '<button type="button" class="icon-btn" data-stpick-close="1">×</button>' +
+        '</div>' +
+        '<div class="git-cwd-bar">' +
+          '<input type="text" class="font-input" id="agy-stpick-search" value="' + escHtml(streePickQuery) + '" placeholder="筛选目标父会话..." />' +
+          '<button type="button" class="mini-act-btn" data-stpick-switch-alias="1">本地别名</button>' +
+          (isNested ? '<button type="button" class="mini-act-btn" data-stpick-unparent="1">移回顶层</button>' : '') +
+        '</div>' +
+        '<div class="stree-pick-list">' + listHtml + '</div>' +
+      '</div>';
+
+    const sInp = streePickBackdrop.querySelector('#agy-stpick-search');
+    if (sInp) {
+      sInp.focus();
+      try { sInp.setSelectionRange(sInp.value.length, sInp.value.length); } catch (_) {}
+    }
+  }
+
+  function openStreePickerModal(targetConvId, mode) {
+    closeFloatingOverlays('streePick');
+    renderDock();
+    streePickTargetId = targetConvId;
+    streePickMode = mode === 'alias' ? 'alias' : 'parent';
+    streePickQuery = '';
+    streePickOpen = true;
+    renderStreePickerModal();
+  }
+
+  function closeStreePickerModal() {
+    if (!streePickOpen) return;
+    streePickOpen = false;
+    streePickBackdrop.classList.remove('open');
+  }
+
+  streePickBackdrop.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'agy-stpick-search') {
+      streePickQuery = e.target.value || '';
+      renderStreePickerModal();
+    }
+  });
+
+  streePickBackdrop.addEventListener('click', async (e) => {
+    if (e.target === streePickBackdrop || e.target.closest('[data-stpick-close]')) {
+      closeStreePickerModal();
+      return;
+    }
+    if (e.target.closest('[data-stpick-switch-alias]')) {
+      streePickMode = 'alias';
+      renderStreePickerModal();
+      return;
+    }
+    if (e.target.closest('[data-stpick-unparent]')) {
+      const res = await callNativeBridge('update-session-tree', { op: 'unparent', convId: streePickTargetId });
+      closeStreePickerModal();
+      if (res && res.ok) {
+        await refreshSessionTree(true);
+        showToast('已将该会话移回顶层');
+      } else {
+        showToast((res && res.error) || '操作失败');
+      }
+      return;
+    }
+    if (e.target.closest('[data-stpick-save-alias]')) {
+      const inp = streePickBackdrop.querySelector('#agy-stpick-alias');
+      const alias = inp ? inp.value.trim() : '';
+      const res = await callNativeBridge('update-session-tree', { op: 'set-alias', convId: streePickTargetId, alias });
+      closeStreePickerModal();
+      if (res && res.ok) {
+        await refreshSessionTree(true);
+        showToast(alias ? ('已更新别名：' + alias) : '已恢复默认标题');
+      } else {
+        showToast((res && res.error) || '保存别名失败');
+      }
+      return;
+    }
+    const pBtn = e.target.closest('[data-stpick-parent]');
+    if (pBtn) {
+      const parentId = pBtn.getAttribute('data-stpick-parent') || '';
+      const res = await callNativeBridge('update-session-tree', { op: 'set-parent', convId: streePickTargetId, parentId });
+      closeStreePickerModal();
+      if (res && res.ok) {
+        await refreshSessionTree(true);
+        showToast('已挂接为多级子会话');
+      } else {
+        showToast((res && res.error) || '挂接父会话失败');
+      }
+    }
+  });
+
+  topCmdPill.addEventListener('click', () => {
+    openCommandPalette('commands', '');
+  });
+
+  topGitPill.addEventListener('click', () => {
+    openGitDrawer();
+  });
+
   topQuotaPill.addEventListener('click', () => {
     panelOpen = false;
     effortCardOpen = false;
@@ -3853,10 +7210,22 @@ export function buildRuntimeScript(initialConfig = {}) {
       updateHeatmapDayDetail(Number(hmCell.getAttribute('data-hm-idx')));
       return;
     }
+    const turnBtn = e.target.closest('[data-breakdown-turn]');
+    if (turnBtn) {
+      const tIdx = Number(turnBtn.getAttribute('data-breakdown-turn')) || 1;
+      vialCardOpen = false;
+      renderDock();
+      scrollToConversationTurn(tIdx);
+      return;
+    }
     const tabBtn = e.target.closest('[data-holo-tab]');
     if (tabBtn) {
       vialTab = tabBtn.getAttribute('data-holo-tab') || 'quota';
-      renderVial();
+      if (vialTab === 'breakdown') {
+        loadContextBreakdown(true);
+      } else {
+        renderVial();
+      }
       return;
     }
     const poolWinBtn = e.target.closest('[data-pool-win]');
@@ -3876,6 +7245,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       renderDock();
     } else if (act === 'refresh') {
       await refreshRemoteTelemetry(true);
+      if (vialTab === 'breakdown') await loadContextBreakdown(true);
       showToast('已刷新本地遥测与 5h / 7d 配额统计');
     } else if (act === 'quick-compact') {
       vialCardOpen = false;
@@ -3898,50 +7268,163 @@ export function buildRuntimeScript(initialConfig = {}) {
       vialCardOpen = false;
       renderDock();
       toggleEffortCard();
+    } else if (act === 'open-export') {
+      vialCardOpen = false;
+      renderDock();
+      openExportModal();
     }
   });
+
+  let vialBtnRefs = null;
+  let vialCardRefs = null;
+  let lastHoloMainHtml = '';
+
+  function ensureMiniVialBtnDom() {
+    if (vialBtnRefs && vialBtn.contains(vialBtnRefs.levelG)) return vialBtnRefs;
+    vialBtn.innerHTML =
+      '<span class="vial-glass">' +
+        '<svg class="vial-svg" viewBox="0 0 16 22" preserveAspectRatio="none">' +
+          '<g class="vial-mini-level" style="transform:translate3d(0,18px,0);">' +
+            '<path class="vial-wave-back" d="M0 2 Q4 0.5 8 2 T16 2 T24 2 T32 2 L32 28 L0 28 Z" fill="#7C5CFA" />' +
+            '<path class="vial-wave" d="M0 2 Q4 3.6 8 2 T16 2 T24 2 T32 2 L32 28 L0 28 Z" fill="#4F6DF5" />' +
+          '</g>' +
+        '</svg>' +
+      '</span>' +
+      '<span class="vial-pct-txt">0%</span>';
+    vialBtnRefs = {
+      levelG: vialBtn.querySelector('.vial-mini-level'),
+      waveBack: vialBtn.querySelector('.vial-wave-back'),
+      waveFront: vialBtn.querySelector('.vial-wave'),
+      pctTxt: vialBtn.querySelector('.vial-pct-txt'),
+    };
+    return vialBtnRefs;
+  }
+
+  function ensureVialCardDom() {
+    if (vialCardRefs && vialCard.contains(vialCardRefs.liquidG)) return vialCardRefs;
+    vialCard.innerHTML =
+      '<div class="holo-top">' +
+        '<div class="holo-tabs">' +
+          '<button type="button" class="holo-tab" data-holo-tab="quota">遥测与配额</button>' +
+          '<button type="button" class="holo-tab" data-holo-tab="breakdown">占用透视</button>' +
+          '<button type="button" class="holo-tab" data-holo-tab="activity">冒险日志</button>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:4px;">' +
+          '<button type="button" class="mini-act-btn" data-holo-act="open-export" title="导出当前会话 Markdown / 新会话交接摘要 (/export)">' + uiIcon('download', 11) + '<span>导出</span></button>' +
+          '<button type="button" class="mini-act-btn holo-effort-btn" data-holo-act="open-effort">✦ 高</button>' +
+          '<button type="button" class="mini-act-btn" data-holo-act="refresh" title="刷新遥测">↻</button>' +
+          '<button type="button" class="icon-btn" data-holo-act="close" title="关闭">×</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="holo-body">' +
+        '<div class="holo-vial-col">' +
+          '<div class="holo-vial-head"><span>512K</span><strong class="holo-pct-strong">0.0%</strong></div>' +
+          '<div class="holo-tube-wrap">' +
+            '<div class="holo-tube">' +
+              '<svg class="vial-svg" viewBox="0 0 34 148" preserveAspectRatio="none">' +
+                '<defs>' +
+                  '<linearGradient id="agyTubeGrad" x1="0" y1="0" x2="0" y2="1">' +
+                    '<stop class="holo-grad-top" offset="0%" stop-color="#4F6DF5" stop-opacity="0.96" />' +
+                    '<stop class="holo-grad-bot" offset="100%" stop-color="#7C5CFA" stop-opacity="0.99" />' +
+                  '</linearGradient>' +
+                  '<clipPath id="agyTubeLiquidClip">' +
+                    '<rect class="holo-clip-rect" x="0" y="138" width="34" height="12" />' +
+                  '</clipPath>' +
+                '</defs>' +
+                '<g class="holo-liquid-group" style="transform:translate3d(0,136px,0);">' +
+                  '<path class="vial-wave-back" d="M0 4 Q8.5 1.8 17 4 T34 4 T51 4 T68 4 L68 164 L0 164 Z" fill="#7C5CFA" />' +
+                  '<path class="vial-wave" d="M0 4 Q8.5 6.6 17 4 T34 4 T51 4 T68 4 L68 164 L0 164 Z" fill="url(#agyTubeGrad)" />' +
+                  '<path class="vial-wave-crest" d="M0 4 Q8.5 6.6 17 4 T34 4 T51 4 T68 4" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="0.9" />' +
+                '</g>' +
+                '<g clip-path="url(#agyTubeLiquidClip)">' +
+                  '<circle class="vial-bubble" cx="10.5" cy="142" r="1.55" fill="#FFFFFF" />' +
+                  '<circle class="vial-bubble-b" cx="23.5" cy="144" r="1.2" fill="#FFFFFF" />' +
+                  '<circle class="vial-bubble-c" cx="17" cy="145" r="0.95" fill="#FFFFFF" />' +
+                '</g>' +
+              '</svg>' +
+            '</div>' +
+            '<div class="holo-ticks"><span>384k</span><span>256k</span><span>128k</span></div>' +
+          '</div>' +
+          '<div class="holo-status-pill"><span class="holo-status-dot idle"></span><span class="holo-status-txt">IDLE</span></div>' +
+        '</div>' +
+        '<div class="holo-main-col"></div>' +
+      '</div>' +
+      '<div class="holo-foot">' +
+        '<span class="holo-storage-txt">本地轨迹 0 MB</span>' +
+        '<div class="holo-foot-actions">' +
+          '<button type="button" class="mini-act-btn" data-holo-act="open-brain">' + uiIcon('folder', 12) + '<span>目录</span></button>' +
+          '<button type="button" class="mini-act-btn" data-holo-act="clean-scratch">' + uiIcon('clean', 12) + '<span>清理临时</span></button>' +
+        '</div>' +
+      '</div>';
+    lastHoloMainHtml = '';
+    vialCardRefs = {
+      tabs: Array.from(vialCard.querySelectorAll('.holo-tab[data-holo-tab]')),
+      effortBtn: vialCard.querySelector('.holo-effort-btn'),
+      pctStrong: vialCard.querySelector('.holo-pct-strong'),
+      gradTop: vialCard.querySelector('.holo-grad-top'),
+      gradBot: vialCard.querySelector('.holo-grad-bot'),
+      clipRect: vialCard.querySelector('.holo-clip-rect'),
+      liquidG: vialCard.querySelector('.holo-liquid-group'),
+      waveBack: vialCard.querySelector('.holo-tube .vial-wave-back'),
+      statusDot: vialCard.querySelector('.holo-status-dot'),
+      statusTxt: vialCard.querySelector('.holo-status-txt'),
+      mainCol: vialCard.querySelector('.holo-main-col'),
+      storageTxt: vialCard.querySelector('.holo-storage-txt'),
+    };
+    return vialCardRefs;
+  }
 
   function renderVial() {
     vialBtn.classList.toggle('hidden', !state.showVial);
     topQuotaPill.classList.toggle('hidden', !state.showVial || state.theme === 'native');
+    topCmdPill.classList.toggle('hidden', state.theme === 'native');
+    topGitPill.classList.toggle('hidden', state.theme === 'native');
     vialCard.className = 'vial-card' + (vialCardOpen && state.showVial ? ' open' : '');
     if (!state.showVial) return;
 
     const active = PAYLOAD.themes[state.theme];
+    const isLight = Boolean(active && active.mode === 'light');
     const pct = Math.min(100, Math.max(0, Number(telemetry.pct) || 0));
     const pctRound = Math.round(pct);
     let liquidColor = active ? active.tokens.vialLiquid : '#4F6DF5';
     let liquidDeep = active ? active.tokens.vialLiquidDeep : '#7C5CFA';
     if (telemetry.compactedPending) {
       liquidColor = active ? active.tokens.success : '#34D399';
-      liquidDeep = liquidColor;
+      liquidDeep = '#059669';
     } else if (pct >= 80) {
-      liquidColor = active ? active.tokens.error : '#F38BA8';
-      liquidDeep = liquidColor;
+      liquidColor = active ? active.tokens.error : '#F43F5E';
+      liquidDeep = '#BE123C';
     } else if (pct >= 55) {
-      liquidColor = active ? active.tokens.warning : '#F9E2AF';
-      liquidDeep = liquidColor;
+      liquidColor = isLight ? '#F59E0B' : (active ? active.tokens.warning : '#FBBF24');
+      liquidDeep = '#D97706';
     }
 
     const yLevel = Math.round(22 - (pct / 100) * 18);
-    vialBtn.innerHTML =
-      '<span class="vial-glass">' +
-        '<svg class="vial-svg" viewBox="0 0 16 22" preserveAspectRatio="none">' +
-          '<path class="vial-wave-back" d="M0 ' + (yLevel + 1) + ' Q4 ' + (yLevel - 1) + ' 8 ' + (yLevel + 1) + ' T16 ' + (yLevel + 1) + ' T32 ' + (yLevel + 1) + ' L32 24 L0 24 Z" fill="' + liquidDeep + '" />' +
-          '<path class="vial-wave" d="M0 ' + yLevel + ' Q4 ' + (yLevel + 2) + ' 8 ' + yLevel + ' T16 ' + yLevel + ' T32 ' + yLevel + ' L32 24 L0 24 Z" fill="' + liquidColor + '" />' +
-        '</svg>' +
-      '</span>' +
-      '<span>' + pctRound + '%</span>';
+    const vialBtnSig = yLevel + '|' + pctRound + '|' + liquidColor + '|' + liquidDeep;
+    if (vialBtnSig !== lastVialBtnSig) {
+      lastVialBtnSig = vialBtnSig;
+      const mini = ensureMiniVialBtnDom();
+      mini.levelG.style.transform = 'translate3d(0,' + (yLevel - 2) + 'px,0)';
+      mini.waveBack.setAttribute('fill', liquidDeep);
+      mini.waveFront.setAttribute('fill', liquidColor);
+      mini.pctTxt.textContent = pctRound + '%';
+    }
 
-    // 顶栏右上角常驻 5h 额度 & 缓存命中迷你胶囊（悬浮提示同步展示 7d 周余量）
-    const primaryPool = (telemetry.pools && telemetry.pools[0]) || { remainingPct: 100, resetText: 'READY' };
-    const weeklyInfo = telemetry.weekly || { remainingPct: 100, usedTokens7d: 0, calls7d: 0, resetText: 'READY' };
+    // 顶栏右上角常驻 5h 额度 & 缓存命中迷你胶囊（已接入 F7 官方被动 DOM 校准 + 7d 瓶颈池）
+    const calQuota = getCalibratedQuotaView(telemetry);
+    const primaryPool = calQuota.primaryPool;
+    const weeklyInfo = calQuota.weekly;
     const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
-    topQuotaPill.title = '5h 滚动余量 ' + primaryPool.remainingPct + '% · 周余量(7d) ' + weeklyInfo.remainingPct + '% · ' + topCacheStr + '（Alt+Shift+Q 展开详情）';
-    topQuotaPill.innerHTML =
-      '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
-      '<span>5h ' + primaryPool.remainingPct + '%</span>' +
-      '<span class="top-quota-muted">· ' + topCacheStr + '</span>';
+    const syncHint = calQuota.calibrated ? (' · 官方已对齐(' + formatShortTime(new Date(calQuota.syncedAtMs).toISOString()) + ')') : ' · 划过官方用量可自动对齐';
+    topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + '（Alt+Shift+Q 展开详情）';
+    const topPillSig = (primaryPool.id || '') + '|' + primaryPool.remainingPct + '|' + topCacheStr;
+    if (topPillSig !== lastTopPillSig) {
+      lastTopPillSig = topPillSig;
+      topQuotaPill.innerHTML =
+        '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
+        '<span>5h ' + primaryPool.remainingPct + '%</span>' +
+        '<span class="top-quota-muted">· ' + topCacheStr + '</span>';
+    }
 
     if (!vialCardOpen) return;
 
@@ -3963,7 +7446,75 @@ export function buildRuntimeScript(initialConfig = {}) {
       : esc(effInfo.modelName);
 
     let rightHtml = '';
-    if (vialTab === 'activity') {
+    if (vialTab === 'breakdown') {
+      const b = breakdownData;
+      if (breakdownLoading && !b) {
+        rightHtml = '<div class="holo-box"><div class="row-sub">正在分析当前会话的上下文构成与 Top 5 占用源...</div></div>';
+      } else if (!b || !b.totalTokens) {
+        rightHtml =
+          '<div class="holo-box">' +
+            '<div class="holo-row"><span style="font-weight:600;">/context 占用透视</span><button type="button" class="mini-act-btn" data-holo-act="refresh">↻ 重新采样</button></div>' +
+            '<div class="row-sub">当前会话暂无可拆解的本地上下文记录（开启新对话发送消息后自动可查）。</div>' +
+          '</div>';
+      } else {
+        const cats = Array.isArray(b.categories) ? b.categories : [];
+        const segsHtml = cats.map((c) =>
+          '<div class="spectrum-seg" style="width:' + Math.max(0, Number(c.pct) || 0) + '%;background:' + escHtml(c.color || '#60A5FA') + ';" title="' + escHtml(c.label) + ' ' + c.pct + '%"></div>'
+        ).join('');
+        const legendHtml = cats.map((c) =>
+          '<div class="breakdown-item">' +
+            '<span class="breakdown-l"><span class="breakdown-dot" style="background:' + escHtml(c.color || '#60A5FA') + ';"></span>' + escHtml(c.label) + '</span>' +
+            '<span class="breakdown-v">' + formatCompactNum(c.tokens) + ' · ' + c.pct + '%</span>' +
+          '</div>'
+        ).join('');
+        const typeIcoMap = { user: 'user', model: 'cpu', tools: 'terminal' };
+        const topList = Array.isArray(b.topConsumers) ? b.topConsumers : [];
+        const topHtml = topList.length > 0
+          ? topList.map((item) => {
+              const dispTurn = Number(item.turnIndex) || 1;
+              const jumpTurn = Number(item.domTurnIndex || item.turnIndex) || 1;
+              return (
+                '<button type="button" class="ctx-top-item" data-breakdown-turn="' + jumpTurn + '" title="点击滚动定位至第 ' + dispTurn + ' 轮附近">' +
+                  '<span class="ctx-top-l">' +
+                    '<span class="ctx-turn-tag">#T' + dispTurn + '</span>' +
+                    uiIcon(typeIcoMap[item.type] || 'layers', 12) +
+                    '<span class="ctx-top-meta">' +
+                      '<span class="ctx-top-label">' + escHtml(item.label) + '</span>' +
+                      '<span class="ctx-top-sum">' + escHtml(item.summary) + '</span>' +
+                    '</span>' +
+                  '</span>' +
+                  '<span class="ctx-top-r">' +
+                    '<strong>~' + formatCompactNum(item.tokens) + '</strong>' +
+                    '<span style="color:var(--d-muted);">' + item.pct + '%</span>' +
+                  '</span>' +
+                '</button>'
+              );
+            }).join('')
+          : '<div class="row-sub">当前有效窗口内暂无大体积轮次</div>';
+
+        const compactBanner = b.recommendCompact
+          ? ('<div class="ctx-compact-banner">' +
+              '<span>' + escHtml(b.reason || '上下文占用偏高，建议立即执行 /compact 压缩释放窗口') + '</span>' +
+              '<button type="button" class="mini-act-btn" data-holo-act="quick-compact" style="flex-shrink:0;">' + uiIcon('compact', 11) + '<span>/compact</span></button>' +
+            '</div>')
+          : '';
+
+        rightHtml =
+          '<div class="holo-box">' +
+            '<div class="holo-row">' +
+              '<span style="font-weight:600;display:inline-flex;align-items:center;gap:5px;">' + uiIcon('layers', 12) + '<span>四维构成透视</span>' + (b.hasCompacted ? '<span class="holo-badge-verified">压缩后基线</span>' : '') + '</span>' +
+              '<span style="font-family:ui-monospace,Consolas,monospace;">' + formatCompactNum(b.totalTokens) + ' · ' + b.usedPct + '%</span>' +
+            '</div>' +
+            '<div class="spectrum-bar">' + segsHtml + '</div>' +
+            '<div class="breakdown-list">' + legendHtml + '</div>' +
+          '</div>' +
+          '<div class="holo-box">' +
+            '<div class="holo-row"><span style="font-weight:600;">Top 5 上下文吞噬源</span><span style="font-size:10px;color:var(--d-muted);">点击定位轮次</span></div>' +
+            '<div class="ctx-top-list">' + topHtml + '</div>' +
+          '</div>' +
+          compactBanner;
+      }
+    } else if (vialTab === 'activity') {
       const tr = telemetry.trajectory || {};
       const adv = tr.adventure || { level: 1, rank: 'F', title: '见习冒险者', color: '#94A3B8', expPct: 0 };
       const streakLabel = (tr.streakDays || 0) > 0 ? ('连战 ' + tr.streakDays + ' 日') : '营地休整';
@@ -4019,12 +7570,13 @@ export function buildRuntimeScript(initialConfig = {}) {
         '</div>';
     } else {
       const isWeeklyView = quotaWindowTab === '7d';
-      const poolsHtml = (telemetry.pools || []).map((p) => {
+      const poolsHtml = (calQuota.pools || []).map((p) => {
         const pctVal = isWeeklyView
           ? (typeof p.remainingPct7d === 'number' ? p.remainingPct7d : 100)
           : (typeof p.remainingPct === 'number' ? p.remainingPct : 100);
         const resetVal = isWeeklyView ? (p.resetText7d || 'READY') : (p.resetText || 'READY');
-        const tipText = '5h 余量 ' + (p.remainingPct ?? 100) + '%（' + (p.calls5h || 0) + ' 次） · 7d 周余量 ' + (p.remainingPct7d ?? 100) + '%（' + (p.calls7d || 0) + ' 次 · ' + formatCompactNum(p.usedTokens7d || 0) + ' tok）';
+        const calTag = (isWeeklyView ? p.calibrated7d : p.calibrated5h) ? ' · 官方对齐' : ' · 本地参考';
+        const tipText = '5h 余量 ' + (p.remainingPct ?? 100) + '%（' + (p.calls5h || 0) + ' 次） · 7d 周余量 ' + (p.remainingPct7d ?? 100) + '%（' + (p.calls7d || 0) + ' 次 · ' + formatCompactNum(p.usedTokens7d || 0) + ' tok）' + calTag;
         return (
           '<div class="pool-item" title="' + esc(tipText) + '">' +
             '<div class="pool-head">' +
@@ -4036,14 +7588,19 @@ export function buildRuntimeScript(initialConfig = {}) {
         );
       }).join('');
 
+      const calBadgeHtml = calQuota.calibrated
+        ? ('<span class="holo-badge-verified" title="已从原生「查看官方用量」被动对齐，后续新消耗自动按增量推演">官方对齐 · ' + esc(formatShortTime(new Date(calQuota.syncedAtMs).toISOString())) + '</span>')
+        : '<span class="pill-badge" title="悬停原生「查看官方用量」一次即可自动精准对齐官方余量与倒计时">本地推算</span>';
+
+      const bottleHint = weeklyInfo.bottleneckLabel ? ('（瓶颈：' + weeklyInfo.bottleneckLabel + '）') : '';
       const weeklyFooterHtml = isWeeklyView
-        ? ('<div class="pool-weekly-foot" data-pool-win="5h" title="点击切换回 5h 滚动模型配额视图">' +
+        ? ('<div class="pool-weekly-foot" data-pool-win="5h" title="按最低余量池统计' + esc(bottleHint) + '，点击切回 5h 视图">' +
             '<div class="pool-weekly-summary">' +
-              '<span>本周综合余量 <strong>' + weeklyInfo.remainingPct + '%</strong> · ' + esc(weeklyInfo.resetText || 'READY') + '</span>' +
+              '<span>本周瓶颈余量 <strong>' + weeklyInfo.remainingPct + '%</strong> · ' + esc(weeklyInfo.resetText || 'READY') + '</span>' +
               '<span><strong>' + (weeklyInfo.calls7d || 0) + '</strong> 次 · <strong>' + formatCompactNum(weeklyInfo.usedTokens7d || 0) + '</strong> tok</span>' +
             '</div>' +
           '</div>')
-        : ('<div class="pool-weekly-foot" data-pool-win="7d" title="近 7 天累计 ' + (weeklyInfo.calls7d || 0) + ' 次请求 · ' + formatCompactNum(weeklyInfo.usedTokens7d || 0) + ' tok（点击查看各模型池周额度明细）">' +
+        : ('<div class="pool-weekly-foot" data-pool-win="7d" title="按瓶颈模型池展示' + esc(bottleHint) + '（不再跨池摊薄）· 近 7 天累计 ' + (weeklyInfo.calls7d || 0) + ' 次 · ' + formatCompactNum(weeklyInfo.usedTokens7d || 0) + ' tok（点击看各池明细）">' +
             '<div class="pool-head">' +
               '<span class="pool-name"><span style="color:#A78BFA;">◇</span><span>本周额度 (7d)</span><span class="pool-weekly-hint">明细 ›</span></span>' +
               '<span class="pool-meta"><strong>' + weeklyInfo.remainingPct + '%</strong><span class="pool-reset">· ' + esc(weeklyInfo.resetText || 'READY') + '</span></span>' +
@@ -4077,63 +7634,41 @@ export function buildRuntimeScript(initialConfig = {}) {
         '</div>' +
         '<div class="holo-box">' +
           '<div class="holo-row">' +
-            '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+            '<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
               '<span style="font-weight:600;">模型配额池</span>' +
               '<span class="pool-seg">' +
                 '<button type="button" class="pool-seg-btn' + (!isWeeklyView ? ' active' : '') + '" data-pool-win="5h">5h</button>' +
                 '<button type="button" class="pool-seg-btn' + (isWeeklyView ? ' active' : '') + '" data-pool-win="7d">周 7d</button>' +
               '</span>' +
+              calBadgeHtml +
             '</span>' +
-            '<button type="button" class="mini-act-btn" data-holo-act="official-usage">官方用量 ↗</button>' +
+            '<button type="button" class="mini-act-btn" data-holo-act="official-usage" style="white-space:nowrap;flex-shrink:0;">官方用量 ↗</button>' +
           '</div>' +
           '<div class="pool-list">' + poolsHtml + weeklyFooterHtml + '</div>' +
         '</div>';
     }
 
     const st = telemetry.storage || { totalMb: 0, scratchMb: 0, scratchFiles: 0 };
-    vialCard.innerHTML =
-      '<div class="holo-top">' +
-        '<div class="holo-tabs">' +
-          '<button type="button" class="holo-tab' + (vialTab === 'quota' ? ' active' : '') + '" data-holo-tab="quota">遥测与配额</button>' +
-          '<button type="button" class="holo-tab' + (vialTab === 'activity' ? ' active' : '') + '" data-holo-tab="activity">冒险日志</button>' +
-        '</div>' +
-        '<div style="display:flex;align-items:center;gap:5px;">' +
-          '<button type="button" class="mini-act-btn" data-holo-act="open-effort">✦ 推理:' + effInfo.levelObj.label + '</button>' +
-          '<button type="button" class="mini-act-btn" data-holo-act="refresh" title="刷新遥测">↻</button>' +
-          '<button type="button" class="icon-btn" data-holo-act="close" title="关闭">×</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="holo-body">' +
-        '<div class="holo-vial-col">' +
-          '<div class="holo-vial-head"><span>512K</span><strong>' + pct.toFixed(1) + '%</strong></div>' +
-          '<div class="holo-tube-wrap">' +
-            '<div class="holo-tube">' +
-              '<svg class="vial-svg" viewBox="0 0 34 148" preserveAspectRatio="none">' +
-                '<defs>' +
-                  '<linearGradient id="agyTubeGrad" x1="0" y1="0" x2="0" y2="1">' +
-                    '<stop offset="0%" stop-color="' + liquidColor + '" stop-opacity="0.95" />' +
-                    '<stop offset="100%" stop-color="' + liquidDeep + '" stop-opacity="0.98" />' +
-                  '</linearGradient>' +
-                '</defs>' +
-                '<path class="vial-wave-back" d="M0 ' + (tubeFillY + 2) + ' Q8 ' + (tubeFillY - 2) + ' 17 ' + (tubeFillY + 2) + ' T34 ' + (tubeFillY + 2) + ' T68 ' + (tubeFillY + 2) + ' L68 152 L0 152 Z" fill="' + liquidDeep + '" />' +
-                '<path class="vial-wave" d="M0 ' + tubeFillY + ' Q8 ' + (tubeFillY + 3) + ' 17 ' + tubeFillY + ' T34 ' + tubeFillY + ' T68 ' + tubeFillY + ' L68 152 L0 152 Z" fill="url(#agyTubeGrad)" />' +
-                '<circle class="vial-bubble" cx="11" cy="138" r="1.6" fill="#FFFFFF" />' +
-                '<circle class="vial-bubble-b" cx="23" cy="140" r="1.2" fill="#FFFFFF" />' +
-              '</svg>' +
-            '</div>' +
-            '<div class="holo-ticks"><span>384k</span><span>256k</span><span>128k</span></div>' +
-          '</div>' +
-          '<div class="holo-status-pill"><span class="holo-status-dot' + (telemetry.isStreaming ? '' : ' idle') + '"></span>' + (telemetry.isStreaming ? 'ACTIVE' : 'IDLE') + '</div>' +
-        '</div>' +
-        '<div class="holo-main-col">' + rightHtml + '</div>' +
-      '</div>' +
-      '<div class="holo-foot">' +
-        '<span>本地轨迹 ' + st.totalMb + ' MB' + (st.scratchFiles > 0 ? ('（临时 ' + st.scratchFiles + ' 项）') : '') + '</span>' +
-        '<div class="holo-foot-actions">' +
-          '<button type="button" class="mini-act-btn" data-holo-act="open-brain">' + uiIcon('folder', 12) + '<span>目录</span></button>' +
-          '<button type="button" class="mini-act-btn" data-holo-act="clean-scratch">' + uiIcon('clean', 12) + '<span>清理临时</span></button>' +
-        '</div>' +
-      '</div>';
+    const refs = ensureVialCardDom();
+    for (let i = 0; i < refs.tabs.length; i++) {
+      const tb = refs.tabs[i];
+      tb.classList.toggle('active', tb.getAttribute('data-holo-tab') === vialTab);
+    }
+    refs.effortBtn.textContent = '✦ ' + effInfo.levelObj.label;
+    refs.pctStrong.textContent = pct.toFixed(1) + '%';
+    refs.gradTop.setAttribute('stop-color', liquidColor);
+    refs.gradBot.setAttribute('stop-color', liquidDeep);
+    refs.waveBack.setAttribute('fill', liquidDeep);
+    refs.liquidG.style.transform = 'translate3d(0,' + (tubeFillY - 4) + 'px,0)';
+    refs.clipRect.setAttribute('y', String(Math.max(2, tubeFillY + 1)));
+    refs.clipRect.setAttribute('height', String(Math.max(0, 148 - tubeFillY)));
+    refs.statusDot.classList.toggle('idle', !telemetry.isStreaming);
+    refs.statusTxt.textContent = telemetry.isStreaming ? 'ACTIVE' : 'IDLE';
+    if (rightHtml !== lastHoloMainHtml) {
+      lastHoloMainHtml = rightHtml;
+      refs.mainCol.innerHTML = rightHtml;
+    }
+    refs.storageTxt.textContent = '本地轨迹 ' + st.totalMb + ' MB' + (st.scratchFiles > 0 ? ('（临时 ' + st.scratchFiles + ' 项）') : '');
   }
 
   function inspectCssVars() {
@@ -4294,15 +7829,65 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v3.9.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.0.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
 
     let paneHtml = '';
     if (panelTab === 'features') {
+      const attMinBtns = [3, 5, 10, 30].map((sec) =>
+        '<button type="button" class="seg-btn' + (Number(state.attentionMinSec) === sec ? ' active' : '') + '" data-att-min-sec="' + sec + '">' + sec + 's</button>'
+      ).join('');
+      const attSummary = state.attentionEnabled ? ('前台零打扰 · ' + state.attentionMinSec + 's') : '已暂停';
       paneHtml =
         '<div class="panel-pane">' +
+          '<div class="group-card">' +
+            '<div class="group-title"><span>效率快捷入口</span><span>点击即达</span></div>' +
+            '<div class="quick-act-grid">' +
+              '<button type="button" class="chip-toggle" data-action="open-cmdp"><span class="chip-l"><span class="chip-ico">' + uiIcon('search', 13) + '</span><span>命令面板</span></span><span class="kbd">Alt+K</span></button>' +
+              '<button type="button" class="chip-toggle" data-action="open-git"><span class="chip-l"><span class="chip-ico">' + uiIcon('gitBranch', 13) + '</span><span>Git 审查</span></span><span class="chip-arrow">›</span></button>' +
+              '<button type="button" class="chip-toggle" data-action="open-export"><span class="chip-l"><span class="chip-ico">' + uiIcon('download', 13) + '</span><span>导出 /export</span></span><span class="chip-arrow">›</span></button>' +
+              '<button type="button" class="chip-toggle" data-action="open-context"><span class="chip-l"><span class="chip-ico">' + uiIcon('layers', 13) + '</span><span>占用透视</span></span><span class="chip-arrow">›</span></button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="acc-card' + (panelAccordions.attention ? ' open' : '') + '" data-acc="attention">' +
+            '<button type="button" class="acc-head" data-acc-toggle="attention" aria-expanded="' + (panelAccordions.attention ? 'true' : 'false') + '">' +
+              '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('bell', 13) + '</span><span>后台智能提醒</span></span>' +
+              '<span class="acc-head-r"><span class="acc-summary">' + attSummary + '</span>' + chevronSvg + '</span>' +
+            '</button>' +
+            '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
+              '<div class="row">' +
+                '<div>' +
+                  '<div class="row-label">完成 / 待审批提醒总开关</div>' +
+                  '<div class="row-sub">仅窗口切后台或瞬隐时提醒；待审批立即触发</div>' +
+                '</div>' +
+                '<button type="button" class="switch' + (state.attentionEnabled ? ' on' : '') + '" data-action="toggle-attention" aria-label="切换后台智能提醒"></button>' +
+              '</div>' +
+              (state.attentionEnabled
+                ? ('<div class="group-divider"></div>' +
+                  '<div class="row">' +
+                    '<span class="row-label">合成提示音（完成 / 审批双音）</span>' +
+                    '<div style="display:inline-flex;align-items:center;gap:6px;">' +
+                      '<button type="button" class="mini-act-btn" data-action="test-att-chime" title="试听完成与待审批合成提示音">试听</button>' +
+                      '<button type="button" class="switch' + (state.attentionSound ? ' on' : '') + '" data-action="toggle-att-sound" aria-label="切换合成提示音"></button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="row">' +
+                    '<span class="row-label">Win32 任务栏闪烁</span>' +
+                    '<button type="button" class="switch' + (state.attentionFlash ? ' on' : '') + '" data-action="toggle-att-flash" aria-label="切换任务栏闪烁"></button>' +
+                  '</div>' +
+                  '<div class="row">' +
+                    '<span class="row-label">系统通知（点击瞬唤窗口）</span>' +
+                    '<button type="button" class="switch' + (state.attentionNotify ? ' on' : '') + '" data-action="toggle-att-notify" aria-label="切换系统原生通知"></button>' +
+                  '</div>' +
+                  '<div class="row">' +
+                    '<span class="row-label">完成提醒最短耗时</span>' +
+                    '<div class="seg">' + attMinBtns + '</div>' +
+                  '</div>')
+                : '') +
+            '</div></div></div>' +
+          '</div>' +
           '<div class="group-card">' +
             '<div class="group-title"><span>界面与阅读增强</span><span>' + (state.langZh ? ('已汉化 ' + translatedCount + ' 处') : '英文原版') + '</span></div>' +
             '<div class="row">' +
@@ -4358,7 +7943,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v3.9.2</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.0.0</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -4371,10 +7956,12 @@ export function buildRuntimeScript(initialConfig = {}) {
           '<div class="acc-card' + (panelAccordions.dev ? ' open' : '') + '" data-acc="dev">' +
             '<button type="button" class="acc-head" data-acc-toggle="dev" aria-expanded="' + (panelAccordions.dev ? 'true' : 'false') + '">' +
               '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('command', 13) + '</span><span>快捷键与开发者工具</span></span>' +
-              '<span class="acc-head-r"><span class="acc-summary">7 组热键</span>' + chevronSvg + '</span>' +
+              '<span class="acc-head-r"><span class="acc-summary">9 组热键</span>' + chevronSvg + '</span>' +
             '</button>' +
             '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
               '<div class="kbd-grid">' +
+                '<div class="kbd-item"><span>命令面板</span><span class="kbd">Alt+K</span></div>' +
+                '<div class="kbd-item"><span>提问跳转</span><span class="kbd">Alt+[ / ]</span></div>' +
                 '<div class="kbd-item"><span>秒切六主题</span><span class="kbd">Alt+1~6</span></div>' +
                 '<div class="kbd-item"><span>原生还原</span><span class="kbd">Alt+0</span></div>' +
                 '<div class="kbd-item"><span>套件面板</span><span class="kbd">Alt+⇧+T</span></div>' +
@@ -4445,7 +8032,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v3.9.2</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.0.0</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -4492,7 +8079,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '3.9.2')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.0.0')));
       }
     });
   }
@@ -4519,7 +8106,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v3.9.2</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.0.0</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -4574,15 +8161,13 @@ export function buildRuntimeScript(initialConfig = {}) {
   });
 
   triggerBtn.addEventListener('click', () => {
-    vialCardOpen = false;
-    effortCardOpen = false;
+    closeFloatingOverlays('panel');
     panelOpen = !panelOpen;
     renderDock();
   });
 
   vialBtn.addEventListener('click', () => {
-    panelOpen = false;
-    effortCardOpen = false;
+    closeFloatingOverlays('vial');
     computeTelemetry();
     vialCardOpen = !vialCardOpen;
     if (vialCardOpen) refreshRemoteTelemetry();
@@ -4617,7 +8202,17 @@ export function buildRuntimeScript(initialConfig = {}) {
     const contentAlignId = btn.getAttribute('data-content-align');
     const dockModeId = btn.getAttribute('data-dock-mode');
     const dockCornerId = btn.getAttribute('data-dock-corner');
+    const attMinSecAttr = btn.getAttribute('data-att-min-sec');
     const action = btn.getAttribute('data-action');
+
+    if (attMinSecAttr) {
+      const sec = Math.max(1, Math.min(120, Math.round(Number(attMinSecAttr) || 5)));
+      state.attentionMinSec = sec;
+      saveState(state);
+      renderDock();
+      showToast('完成提醒最短耗时已设为 ' + sec + ' 秒');
+      return;
+    }
 
     if (themeId) {
       const label = themeId === 'native' ? '官方原生默认' : PAYLOAD.themes[themeId].name;
@@ -4658,6 +8253,51 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (state.dockMode === 'topbar') state.dockMode = 'floating';
       const cornerNames = { 'bottom-right': '右下角', 'top-right': '右上角', 'bottom-left': '左下角' };
       syncAndRender('停靠角落 · ' + (cornerNames[dockCornerId] || dockCornerId));
+    } else if (action === 'open-cmdp') {
+      openCommandPalette('commands', '');
+    } else if (action === 'open-git') {
+      openGitDrawer();
+    } else if (action === 'open-export') {
+      openExportModal();
+    } else if (action === 'open-context') {
+      panelOpen = false;
+      effortCardOpen = false;
+      vialTab = 'breakdown';
+      vialCardOpen = true;
+      renderDock();
+      loadContextBreakdown(true);
+    } else if (action === 'toggle-attention') {
+      state.attentionEnabled = !state.attentionEnabled;
+      saveState(state);
+      if (!state.attentionEnabled) {
+        attentionState = 'IDLE';
+        stopAttentionTicker();
+      }
+      renderDock();
+      showToast(state.attentionEnabled ? '已开启后台完成 / 待审批提醒' : '已关闭后台提醒');
+    } else if (action === 'toggle-att-sound') {
+      state.attentionSound = !state.attentionSound;
+      saveState(state);
+      renderDock();
+      if (state.attentionSound) playAttentionChime('completed');
+      showToast(state.attentionSound ? '已开启合成提示音' : '已静音合成提示音');
+    } else if (action === 'test-att-chime') {
+      playAttentionChime('completed');
+      setTimeout(() => playAttentionChime('waiting'), 380);
+      showToast('已试听：任务完成双音 + 待审批提示双叩');
+    } else if (action === 'toggle-att-flash') {
+      state.attentionFlash = !state.attentionFlash;
+      saveState(state);
+      renderDock();
+      showToast(state.attentionFlash ? '已开启 Win32 任务栏闪烁' : '已关闭任务栏闪烁');
+    } else if (action === 'toggle-att-notify') {
+      state.attentionNotify = !state.attentionNotify;
+      saveState(state);
+      renderDock();
+      if (state.attentionNotify && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { Notification.requestPermission().catch(() => {}); } catch (_) {}
+      }
+      showToast(state.attentionNotify ? '已开启系统通知与点击瞬唤' : '已关闭系统原生通知');
     } else if (action === 'toggle-lang') {
       state.langZh = !state.langZh;
       syncAndRender(state.langZh ? '已开启中文界面' : '已还原英文界面');
@@ -4816,6 +8456,26 @@ export function buildRuntimeScript(initialConfig = {}) {
       hideCtxMenu();
       hideSelectionTranslate();
       hideTransPopover();
+      if (streePickOpen) {
+        closeStreePickerModal();
+        return;
+      }
+      if (subfeedOpen) {
+        closeSubsessionFeedDrawer();
+        return;
+      }
+      if (cmdpOpen) {
+        closeCommandPalette();
+        return;
+      }
+      if (exportOpen) {
+        closeExportModal();
+        return;
+      }
+      if (gitOpen) {
+        closeGitDrawer();
+        return;
+      }
       if (previewBackdrop.classList.contains('open')) {
         closeHtmlPreview();
         return;
@@ -4832,18 +8492,33 @@ export function buildRuntimeScript(initialConfig = {}) {
     const target = e.target;
     const inEditor = target && target.closest && target.closest('.monaco-editor, .xterm');
 
+    if (!e.shiftKey && e.code === 'KeyK') {
+      e.preventDefault();
+      if (cmdpOpen) closeCommandPalette();
+      else openCommandPalette('commands', '');
+      return;
+    }
+    if (!e.shiftKey && !inEditor && e.code === 'BracketLeft') {
+      e.preventDefault();
+      jumpPromptStep(-1);
+      return;
+    }
+    if (!e.shiftKey && !inEditor && e.code === 'BracketRight') {
+      e.preventDefault();
+      jumpPromptStep(1);
+      return;
+    }
+
     if (e.shiftKey && e.code === 'KeyT') {
       e.preventDefault();
-      vialCardOpen = false;
-      effortCardOpen = false;
+      closeFloatingOverlays('panel');
       panelOpen = !panelOpen;
       renderDock();
       return;
     }
     if (e.shiftKey && e.code === 'KeyQ') {
       e.preventDefault();
-      panelOpen = false;
-      effortCardOpen = false;
+      closeFloatingOverlays('vial');
       vialCardOpen = !vialCardOpen;
       if (vialCardOpen) refreshRemoteTelemetry();
       renderDock();
@@ -4912,6 +8587,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     computeTelemetry();
     renderDock();
     syncPromptTimeline();
+    syncSidebarTreeUI();
     refreshRemoteTelemetry();
     telemetryPollTimer = setInterval(() => {
       if (document.visibilityState === 'visible' && state.showVial) {
@@ -4929,8 +8605,11 @@ export function buildRuntimeScript(initialConfig = {}) {
     document.addEventListener('pointermove', onPointerMove, { passive: true });
     document.addEventListener('contextmenu', onContextMenu, true);
     document.addEventListener('click', onClickCapture, true);
+    document.addEventListener('click', onDocClickCapturePrompt, true);
+    document.addEventListener('keydown', onDocKeyDownCapturePrompt, true);
     document.addEventListener('mouseup', onMouseUpTranslate, true);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocusAttention);
     window.addEventListener('pointermove', onEffortTrackPointerMove);
     window.addEventListener('pointerup', onEffortTrackPointerUp);
     window.addEventListener('pointercancel', onEffortTrackPointerUp);
@@ -4950,12 +8629,16 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '3.9.2',
+    version: '4.0.0',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
         vialCardOpen,
         effortCardOpen,
+        cmdpOpen,
+        exportOpen,
+        gitOpen,
+        attentionState,
         translatedCount,
         telemetry,
         effort: readNativeModelEffort(),
@@ -5006,6 +8689,25 @@ export function buildRuntimeScript(initialConfig = {}) {
       return this.getState();
     },
     openHtmlPreview,
+    openCommandPalette,
+    closeCommandPalette,
+    openExportModal,
+    closeExportModal,
+    openGitDrawer,
+    closeGitDrawer,
+    toggleSidebarTreeMode,
+    refreshSessionTree,
+    openSubsessionFeedDrawer,
+    closeSubsessionFeedDrawer,
+    toggleThinkingBlocks: toggleAllThinkingBlocks,
+    copyLastAssistantReply,
+    copyLastCodeBlock,
+    jumpPromptStep,
+    playAttentionChime,
+    getOfficialQuotaAnchor() { return officialQuotaAnchor; },
+    scanOfficialUsagePopover,
+    parseOfficialQuotaText,
+    parseDurationTextToMs,
     setFont(fontId) {
       if (!PAYLOAD.fonts[fontId]) throw new Error('未知字体预设: ' + fontId);
       state.font = fontId;
@@ -5048,6 +8750,17 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (overflowI18nRaf) cancelAnimationFrame(overflowI18nRaf);
       overflowI18nRoots.clear();
       if (telemetryPollTimer) clearInterval(telemetryPollTimer);
+      if (cmdpSearchTimer) clearTimeout(cmdpSearchTimer);
+      if (officialQuotaRetryTimer) {
+        clearTimeout(officialQuotaRetryTimer);
+        officialQuotaRetryTimer = null;
+      }
+      stopSubfeedAutoTimer();
+      stopAttentionTicker();
+      if (attentionAudioCtx && attentionAudioCtx.close) {
+        try { attentionAudioCtx.close(); } catch (_) {}
+        attentionAudioCtx = null;
+      }
       if (glowIdleTimer) clearTimeout(glowIdleTimer);
       if (edgeCloseTimer) clearTimeout(edgeCloseTimer);
       if (glowRaf) cancelAnimationFrame(glowRaf);
@@ -5056,8 +8769,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('contextmenu', onContextMenu, true);
       document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('click', onDocClickCapturePrompt, true);
+      document.removeEventListener('keydown', onDocKeyDownCapturePrompt, true);
       document.removeEventListener('mouseup', onMouseUpTranslate, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocusAttention);
       window.removeEventListener('pointermove', onEffortTrackPointerMove);
       window.removeEventListener('pointerup', onEffortTrackPointerUp);
       window.removeEventListener('pointercancel', onEffortTrackPointerUp);
@@ -5070,6 +8786,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         darkMql.removeEventListener('change', onSystemSchemeChange);
       }
       cleanupReadingLayout();
+      cleanupSidebarTree();
       cleanupComposerInlineWidgets();
       cleanupCodeFolds();
       document.documentElement.classList.remove('agy-silent-menu-pick');
@@ -5095,7 +8812,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '3.9.2',
+    version: '4.0.0',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
