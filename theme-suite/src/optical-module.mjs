@@ -145,8 +145,19 @@ export function buildSidebarTreePageCss(theme) {
   const t = theme.tokens;
   return `
 /* F8 左侧栏多级父子会话树（零碰撞覆层，严格不改动原生虚拟列表 translateY） */
+[data-agy-stree-host="1"] {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+[data-agy-stree-host="1"] > [data-testid="conversation-list-sidebar"] {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
 .agy-stree-bar {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -246,7 +257,7 @@ export function buildSidebarTreePageCss(theme) {
   position: absolute;
   left: 0;
   right: 0;
-  top: 34px;
+  top: var(--agy-stree-bar-h, 36px);
   bottom: 0;
   z-index: 25;
   background: ${t.sidebar};

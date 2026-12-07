@@ -1536,4 +1536,111 @@ test('全面审查修复回归：药水瓶 60fps 周期波浪与裁剪、会话�
   assert.match(runtimeSrc, /triggerTreeRowNativeArchive/);
   assert.match(runtimeSrc, /triggerTreeRowNativeMenu/);
   assert.match(runtimeSrc, /closeFloatingOverlays/);
+  assert.match(runtimeSrc, /scheduleSessionTreeAutoRefresh/);
+});
+
+test('会话树实时感知新对话：未落盘 activeConvId 占位、annotations+db 兜底与防幽灵节点', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-stree-fresh-'));
+  const brainDir = path.join(tmpDir, 'brain');
+  const annotationsDir = path.join(tmpDir, 'annotations');
+  const conversationsDir = path.join(tmpDir, 'conversations');
+  const treePath = path.join(tmpDir, 'session-tree.json');
+  fs.mkdirSync(brainDir, { recursive: true });
+  fs.mkdirSync(annotationsDir, { recursive: true });
+  fs.mkdirSync(conversationsDir, { recursive: true });
+
+  try {
+    const existingId = '11111111-1111-4111-8111-111111111111';
+    const annWithDbId = '22222222-2222-4222-8222-222222222222';
+    const orphanAnnId = '33333333-3333-4333-8333-333333333333';
+    const freshActiveId = '44444444-4444-4444-8444-444444444444';
+
+    const existingLogDir = path.join(brainDir, existingId, '.system_generated', 'logs');
+    fs.mkdirSync(existingLogDir, { recursive: true });
+    const existingTranscript = path.join(existingLogDir, 'transcript.jsonl');
+    const oldTime = new Date(Date.now() - 60000);
+    fs.writeFileSync(
+      existingTranscript,
+      JSON.stringify({ type: 'USER_INPUT', created_at: oldTime.toISOString(), content: '已有历史对话' }) + '\n',
+      'utf8',
+    );
+    fs.utimesSync(existingTranscript, oldTime, oldTime);
+
+    // 刚创建的会话：已有 annotations 和 conversations/*.db，但 transcript.jsonl 尚未生成
+    const annPath = path.join(annotationsDir, `${annWithDbId}.pbtxt`);
+    const midTime = new Date(Date.now() - 30000);
+    fs.writeFileSync(annPath, 'title: "刚新建的会话"\n', 'utf8');
+    fs.utimesSync(annPath, midTime, midTime);
+    fs.writeFileSync(path.join(conversationsDir, `${annWithDbId}.db`), '', 'utf8');
+
+    // 已删除的残留 annotation（无 brain 目录也无 .db），严禁作为幽灵节点出现
+    fs.writeFileSync(path.join(annotationsDir, `${orphanAnnId}.pbtxt`), 'title: "已删除残留"\n', 'utf8');
+
+    const tree = getSessionTree({ activeConvId: freshActiveId, brainDir, treePath });
+    assert.equal(tree.ok, true);
+
+    const activeNode = tree.nodes.find((n) => n.convId === freshActiveId);
+    assert.ok(activeNode, '当前刚打开尚未落盘的 activeConvId 应立即出现在会话树中');
+    assert.equal(activeNode.title, '新对话');
+    assert.equal(activeNode.isActive, true);
+    assert.equal(tree.nodes[0].convId, freshActiveId, '最新活跃新对话应排在会话树最上方');
+
+    const annDbNode = tree.nodes.find((n) => n.convId === annWithDbId);
+    assert.ok(annDbNode, '有 annotation 与本地 db 的新对话应被发现');
+    assert.equal(annDbNode.title, '刚新建的会话');
+
+    const orphanNode = tree.nodes.find((n) => n.convId === orphanAnnId);
+    assert.equal(orphanNode, undefined, '仅有残留 pbtxt 的已删除会话不应变成幽灵节点');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('v4.0.1 深度体检修复：侧边栏无溢出 Flex 规则、会话树防重绘缓存、搜索同步官方标题与 Prompt 历史过滤', () => {
+  // 1. CSS 与前端防重绘缓存检查
+  const treeCss = buildSidebarTreePageCss(THEMES.midnight);
+  assert.match(treeCss, /\[data-agy-stree-host="1"\]/);
+  assert.match(treeCss, /flex-direction:\s*column/);
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /streeLastBarHtml/);
+  assert.match(runtimeSrc, /streeLastOverlayHtml/);
+
+  // 2. 搜索结果优先同步官方 annotations/*.pbtxt 标题且支持按重命名标题检索
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-search-ann-'));
+  const brainDir = path.join(tmpDir, 'brain');
+  const annotationsDir = path.join(tmpDir, 'annotations');
+  const cachePath = path.join(tmpDir, 'search-index.json');
+  const vaultPath = path.join(tmpDir, 'prompt-vault.json');
+  fs.mkdirSync(annotationsDir, { recursive: true });
+  try {
+    const cid = '55555555-5555-4555-8555-555555555555';
+    const logDir = path.join(brainDir, cid, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(logDir, 'transcript.jsonl'),
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date().toISOString(), content: 'raw first prompt text without renamed keyword' }) + '\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(annotationsDir, `${cid}.pbtxt`),
+      'title: "官方重命名标题-缓存优化"\n',
+      'utf8',
+    );
+
+    const searchByRenamed = searchTranscripts({ query: '官方重命名标题', brainDir, cachePath });
+    assert.equal(searchByRenamed.ok, true);
+    assert.equal(searchByRenamed.hits.length, 1);
+    assert.equal(searchByRenamed.hits[0].title, '官方重命名标题-缓存优化');
+
+    // 3. Prompt 自动历史跳过斜杠指令与 > 4000 字超长日志，正常保留常规 Prompt
+    const slashRes = handlePromptVaultOp({ op: 'record-history', item: { text: '/compact 请帮我压缩上下文' }, vaultPath });
+    assert.equal(slashRes.history.length, 0, '斜杠指令不应污染 Prompt 历史');
+    const hugeRes = handlePromptVaultOp({ op: 'record-history', item: { text: 'A'.repeat(4500) }, vaultPath });
+    assert.equal(hugeRes.history.length, 0, '超长粘贴日志不应写入 Prompt 历史');
+    const normalRes = handlePromptVaultOp({ op: 'record-history', item: { text: '请帮我审查这个模块的边界条件与内存回收逻辑' }, vaultPath });
+    assert.equal(normalRes.history.length, 1, '正常长度 Prompt 应被记录');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

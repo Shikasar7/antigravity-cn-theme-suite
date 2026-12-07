@@ -19,10 +19,57 @@ const MAX_SESSION_TEXT_CHARS = 64 * 1024;
 const MAX_FILES_PER_SESSION = 80;
 const MAX_HISTORY_ITEMS = 100;
 const MIN_HISTORY_LENGTH = 12;
+const MAX_HISTORY_TEXT_LENGTH = 4000;
 const SNIPPET_RADIUS = 45;
 
 // 按 cachePath 维度的内存缓存，避免重复读盘反序列化
 const memoryIndexCache = new Map();
+// 按 annotations/<id>.pbtxt 路径缓存官方会话标题（mtimeMs + size 命中零重读）
+const annotationTitleCache = new Map();
+
+function decodePbtxtTitle(escaped) {
+  if (!escaped) return '';
+  return escaped
+    .replace(/(?:\\[0-7]{3})+/g, (seq) => {
+      try {
+        const bytes = seq.slice(1).split('\\').map((oct) => parseInt(oct, 8));
+        return Buffer.from(bytes).toString('utf8');
+      } catch (_) {
+        return seq;
+      }
+    })
+    .replace(/\\n/g, ' ')
+    .replace(/\\r/g, '')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function readOfficialAnnotationTitle(annotationsDir, convId) {
+  if (!annotationsDir || !convId) return '';
+  const filePath = path.join(annotationsDir, `${convId}.pbtxt`);
+  let st;
+  try {
+    st = fs.statSync(filePath);
+  } catch (_) {
+    annotationTitleCache.delete(filePath);
+    return '';
+  }
+  const cached = annotationTitleCache.get(filePath);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+    return cached.title;
+  }
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const m = raw.match(/\btitle\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    const title = m ? decodePbtxtTitle(m[1]) : '';
+    annotationTitleCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, title });
+    return title;
+  } catch (_) {
+    return '';
+  }
+}
 
 const SECRET_PATTERNS = [
   /\bsk-(?:proj-|ant-|live-|test-|svcacct-)?[A-Za-z0-9_-]{16,}\b/,
@@ -462,6 +509,12 @@ export function searchTranscripts({
   }
 
   const allEntries = Object.values(store.entries);
+  const annotationsDir = targetBrainDir ? path.join(path.dirname(targetBrainDir), 'annotations') : '';
+  const hasAnnotationsDir = Boolean(annotationsDir && fs.existsSync(annotationsDir));
+  const resolveDisplayTitle = (ent) => {
+    const annTitle = hasAnnotationsDir ? readOfficialAnnotationTitle(annotationsDir, ent.convId) : '';
+    return annTitle || ent.title || ent.convId;
+  };
   const tokens = String(query || '')
     .trim()
     .toLowerCase()
@@ -474,10 +527,11 @@ export function searchTranscripts({
       .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0))
       .slice(0, safeLimit)
       .map((ent) => {
-        const previewSource = ent.userText || ent.assistantText || ent.title;
+        const displayTitle = resolveDisplayTitle(ent);
+        const previewSource = ent.userText || ent.assistantText || displayTitle;
         return {
           convId: ent.convId,
-          title: ent.title || ent.convId,
+          title: displayTitle,
           updatedAt: new Date(ent.updatedAtMs || ent.mtimeMs || Date.now()).toISOString(),
           workspace: ent.workspace || '',
           matchType: 'recent',
@@ -498,6 +552,8 @@ export function searchTranscripts({
 
   const matched = [];
   for (const ent of allEntries) {
+    const displayTitle = resolveDisplayTitle(ent);
+    const titleLower = String(displayTitle || '').toLowerCase();
     const userSource = ent.userText || '';
     const userLower = userSource.toLowerCase();
 
@@ -507,11 +563,11 @@ export function searchTranscripts({
       const firstToken = tokens[0];
       const { snippet, matchStart, matchEnd } = buildSnippetAroundMatch(userSource, userLower, firstToken);
       matched.push({
-        score: (ent.title.toLowerCase().includes(firstToken) ? 20 : 10),
+        score: (titleLower.includes(firstToken) ? 20 : 10),
         updatedAtMs: ent.updatedAtMs || ent.mtimeMs || 0,
         hit: {
           convId: ent.convId,
-          title: ent.title || ent.convId,
+          title: displayTitle,
           updatedAt: new Date(ent.updatedAtMs || ent.mtimeMs || Date.now()).toISOString(),
           workspace: ent.workspace || '',
           matchType: 'prompt',
@@ -526,7 +582,7 @@ export function searchTranscripts({
 
     const assistantSource = ent.assistantText || '';
     const filesSource = Array.isArray(ent.files) ? ent.files.join(' ') : '';
-    const combinedSource = [userSource, assistantSource, filesSource, ent.title || ''].filter(Boolean).join('\n');
+    const combinedSource = [displayTitle, userSource, assistantSource, filesSource].filter(Boolean).join('\n');
     const combinedLower = combinedSource.toLowerCase();
 
     if (!tokens.every((tk) => combinedLower.includes(tk))) continue;
@@ -534,14 +590,18 @@ export function searchTranscripts({
     const primaryToken = tokens[0];
     const assistantLower = assistantSource.toLowerCase();
     const filesLower = filesSource.toLowerCase();
-    const titleLower = String(ent.title || '').toLowerCase();
 
     let matchType = 'content';
     let snippetSource = combinedSource;
     let snippetLower = combinedLower;
     let score = 5;
 
-    if (userLower.includes(primaryToken)) {
+    if (titleLower.includes(primaryToken) && !userLower.includes(primaryToken)) {
+      matchType = 'prompt';
+      snippetSource = displayTitle;
+      snippetLower = titleLower;
+      score = 28;
+    } else if (userLower.includes(primaryToken)) {
       matchType = 'prompt';
       snippetSource = userSource;
       snippetLower = userLower;
@@ -564,7 +624,7 @@ export function searchTranscripts({
       updatedAtMs: ent.updatedAtMs || ent.mtimeMs || 0,
       hit: {
         convId: ent.convId,
-        title: ent.title || ent.convId,
+        title: displayTitle,
         updatedAt: new Date(ent.updatedAtMs || ent.mtimeMs || Date.now()).toISOString(),
         workspace: ent.workspace || '',
         matchType,
@@ -641,7 +701,11 @@ export function handlePromptVaultOp({ op = 'list', item, vaultPath } = {}) {
 
   if (normalizedOp === 'record-history') {
     const text = typeof item?.text === 'string' ? item.text.trim() : '';
-    if (text.length < MIN_HISTORY_LENGTH) {
+    if (
+      text.length < MIN_HISTORY_LENGTH ||
+      text.length > MAX_HISTORY_TEXT_LENGTH ||
+      /^\/[a-zA-Z0-9_-]+(?:\s|$)/.test(text)
+    ) {
       return {
         ok: true,
         history: vault.history,

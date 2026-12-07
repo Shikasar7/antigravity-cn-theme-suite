@@ -1,6 +1,6 @@
 {
   "name": "antigravity-theme-suite",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "type": "module",
   "description": "Antigravity 美化汉化套件 — 六套精雕主题、0ms 中文汉化、全能命令面板与跨会话检索、多级会话树与原生菜单、上下文四维透视与 60fps 液位遥测、Git 改动审查与安全快照、会话脱敏导出与后台智能提醒（零外部依赖）",
   "scripts": {

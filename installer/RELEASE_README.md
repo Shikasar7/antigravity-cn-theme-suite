@@ -1,4 +1,4 @@
-# Antigravity 美化汉化套件（v4.0.0）
+# Antigravity 美化汉化套件（v4.0.1）
 
 一套**零外部依赖、不改动官方 `app.asar`、支持 GitHub Releases SHA256 验签热更新与一键完整卸载**的 Antigravity 2.0（Windows 桌面版）美化、汉化与效率工作台增强套件，解压后双击即可开箱即用。
 

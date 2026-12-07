@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.0.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.0.1
  *
  * 完整功能矩阵：
  * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
@@ -1030,6 +1030,12 @@ export function buildRuntimeScript(initialConfig = {}) {
   let streeLoading = false;
   let streeSeq = 0;
   let streeLastLoadedAt = 0;
+  let streeLastConvId = '';
+  let streeNativeSig = '';
+  let streeLastBarHtml = '';
+  let streeLastOverlayHtml = '';
+  let streeAutoRefreshTimer = null;
+  let streeFollowupTimer = null;
   const streeNativeTitles = new Map();
   let subfeedOpen = false;
   let subfeedConvId = '';
@@ -1683,6 +1689,10 @@ export function buildRuntimeScript(initialConfig = {}) {
           // 捕获 /compact 或新一轮对话落盘，节流至 5s 刷新一次（流式结束时有额外 500ms 精确拉取）
           lastQuickTelRefreshTs = nowTs;
           refreshRemoteTelemetry();
+        }
+        if (curCid && curCid !== streeLastConvId) {
+          streeLastConvId = curCid;
+          scheduleSessionTreeAutoRefresh(240, true);
         }
         computeTelemetry();
         renderVial();
@@ -3308,6 +3318,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     updateOpticalLayerState();
     if (document.visibilityState === 'visible') {
       if (state.showVial) refreshRemoteTelemetry(true);
+      if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') refreshSessionTree(false);
       if (state.theme !== 'native' && !isReadingLayoutBound()) syncReadingLayout();
       onWindowFocusAttention();
     } else {
@@ -4603,7 +4614,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (!hasNativeBridge()) return;
     const ed = getComposerInputEl();
     const text = readComposerDraftText(ed);
-    if (!text || text.length < 12) return;
+    if (!text || text.length < 12 || text.length > 4000 || /^\\/[a-zA-Z0-9_-]+(?:\\s|$)/.test(text)) return;
     const now = Date.now();
     if (text === lastCapturedPromptText && now - lastCapturedPromptTs < 1500) return;
     lastCapturedPromptText = text;
@@ -6126,10 +6137,35 @@ export function buildRuntimeScript(initialConfig = {}) {
   });
 
   // ---------------- F8 左侧栏多级父子会话树与子会话实时分屏追踪 ----------------
+  function scheduleSessionTreeAutoRefresh(delayMs = 480, withFollowup = false) {
+    if (!hasNativeBridge() || state.theme === 'native') return;
+    if (streeAutoRefreshTimer) clearTimeout(streeAutoRefreshTimer);
+    streeAutoRefreshTimer = setTimeout(() => {
+      streeAutoRefreshTimer = null;
+      if (document.visibilityState === 'visible' || state.sidebarTreeMode === 'tree') {
+        refreshSessionTree(true);
+      }
+    }, Math.max(80, delayMs));
+    if (withFollowup) {
+      if (streeFollowupTimer) clearTimeout(streeFollowupTimer);
+      streeFollowupTimer = setTimeout(() => {
+        streeFollowupTimer = null;
+        if (document.visibilityState === 'visible' && state.theme !== 'native') {
+          refreshSessionTree(true);
+        }
+      }, 2400);
+    }
+  }
+
   function scrapeNativeSidebarTitles() {
     const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
     if (!sidebar) return;
     const rows = sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    const sigParts = [];
+    let hasUnknownInTree = false;
+    const knownNodeIds = (streeData && Array.isArray(streeData.nodes))
+      ? new Set(streeData.nodes.map((n) => n.convId))
+      : null;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       const link = row.querySelector('a[href^="/c/"]');
@@ -6143,7 +6179,16 @@ export function buildRuntimeScript(initialConfig = {}) {
       const raw = (clone.textContent || '').replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s{2,}/g, ' ').trim();
       const cleaned = raw.replace(/\\s*(?:Ctrl\\+\\d+|\\d+[smhd]|刚刚|今天|昨天)\\s*$/gi, '').trim();
       if (cleaned) streeNativeTitles.set(cid, cleaned);
+      if (i < 16) sigParts.push(cid + ':' + cleaned);
+      if (knownNodeIds && !knownNodeIds.has(cid)) {
+        hasUnknownInTree = true;
+      }
     }
+    const nextSig = sigParts.join('|');
+    if (streeData && (hasUnknownInTree || (streeNativeSig && nextSig && nextSig !== streeNativeSig))) {
+      scheduleSessionTreeAutoRefresh(hasUnknownInTree ? 350 : 750, hasUnknownInTree);
+    }
+    if (nextSig) streeNativeSig = nextSig;
   }
 
   function navigateToConversation(convId) {
@@ -6494,12 +6539,20 @@ export function buildRuntimeScript(initialConfig = {}) {
     // expandedSubSet 控制「子智能体 Subagents」（默认不在此集合 = 默认折叠子智能体）
     const expandedSubSet = new Set((streeData && Array.isArray(streeData.expandedSubagentIds)) ? streeData.expandedSubagentIds : []);
     if (!streeData) {
-      overlayEl.innerHTML = '<div class="agy-stree-empty">' + (streeLoading ? '正在扫描本地多级父子会话树...' : '暂无本地会话记录') + '</div>';
+      const emptyHtml = '<div class="agy-stree-empty">' + (streeLoading ? '正在扫描本地多级父子会话树...' : '暂无本地会话记录') + '</div>';
+      if (emptyHtml !== streeLastOverlayHtml || !overlayEl.childElementCount) {
+        streeLastOverlayHtml = emptyHtml;
+        overlayEl.innerHTML = emptyHtml;
+      }
       return;
     }
     const { roots, sessionChildrenMap, subagentChildrenMap } = buildSidebarTreeHierarchy();
     if (roots.length === 0) {
-      overlayEl.innerHTML = '<div class="agy-stree-empty">暂无可显示的会话树节点</div>';
+      const emptyHtml = '<div class="agy-stree-empty">暂无可显示的会话树节点</div>';
+      if (emptyHtml !== streeLastOverlayHtml || !overlayEl.childElementCount) {
+        streeLastOverlayHtml = emptyHtml;
+        overlayEl.innerHTML = emptyHtml;
+      }
       return;
     }
 
@@ -6637,7 +6690,13 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (r.isSubagent) renderSubagentRow(r, 0);
       else walkSession(r, 0);
     }
-    overlayEl.innerHTML = parts.join('');
+    const nextOverlayHtml = parts.join('');
+    if (nextOverlayHtml !== streeLastOverlayHtml || !overlayEl.childElementCount) {
+      const prevScrollTop = overlayEl.scrollTop;
+      streeLastOverlayHtml = nextOverlayHtml;
+      overlayEl.innerHTML = nextOverlayHtml;
+      if (prevScrollTop > 0) overlayEl.scrollTop = prevScrollTop;
+    }
   }
 
   function syncNativeRowChildBadges(sidebar) {
@@ -6703,9 +6762,12 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   function cleanupSidebarTree() {
     clearActiveKebabAnchor();
+    streeLastBarHtml = '';
+    streeLastOverlayHtml = '';
     isUpdatingInjected = true;
     try {
       document.querySelectorAll('[data-agy-injected="sidebar-tree-bar"], [data-agy-injected="sidebar-tree-view"], [data-agy-injected="sidebar-child-pill"]').forEach((el) => el.remove());
+      document.querySelectorAll('[data-agy-stree-host="1"]').forEach((el) => el.removeAttribute('data-agy-stree-host'));
       const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
       if (sidebar) sidebar.style.visibility = '';
     } finally {
@@ -6729,8 +6791,12 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     isUpdatingInjected = true;
     try {
+      if (hostParent.getAttribute('data-agy-stree-host') !== '1') {
+        hostParent.setAttribute('data-agy-stree-host', '1');
+      }
       let bar = hostParent.querySelector('[data-agy-injected="sidebar-tree-bar"]');
       if (!bar) {
+        streeLastBarHtml = '';
         bar = document.createElement('div');
         bar.className = 'agy-stree-bar';
         bar.setAttribute('data-agy-injected', 'sidebar-tree-bar');
@@ -6768,7 +6834,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         ? ((streeData.nodes || []).filter((n) => !n.isSubagent && n.archived).length)
         : 0;
       const isTree = state.sidebarTreeMode === 'tree';
-      bar.innerHTML =
+      const nextBarHtml =
         '<div class="agy-stree-seg">' +
           '<button type="button" class="agy-stree-seg-btn' + (!isTree ? ' active' : '') + '" data-stree-mode="native">原生列表</button>' +
           '<button type="button" class="agy-stree-seg-btn' + (isTree ? ' active' : '') + '" data-stree-mode="tree">会话树' + (childSessTotal > 0 ? (' (' + childSessTotal + ')') : '') + '</button>' +
@@ -6779,10 +6845,15 @@ export function buildRuntimeScript(initialConfig = {}) {
             : '') +
           '<button type="button" class="agy-stree-mini-btn" data-stree-refresh="1" title="重新扫描父子会话树">↻</button>' +
         '</div>';
+      if (nextBarHtml !== streeLastBarHtml || !bar.childElementCount) {
+        streeLastBarHtml = nextBarHtml;
+        bar.innerHTML = nextBarHtml;
+      }
 
       let overlay = hostParent.querySelector('[data-agy-injected="sidebar-tree-view"]');
       if (isTree) {
         if (!overlay) {
+          streeLastOverlayHtml = '';
           overlay = document.createElement('div');
           overlay.className = 'agy-stree-overlay';
           overlay.setAttribute('data-agy-injected', 'sidebar-tree-view');
@@ -6859,10 +6930,15 @@ export function buildRuntimeScript(initialConfig = {}) {
             await triggerTreeRowNativeMenu(cid, null, e.clientX, e.clientY);
           });
         }
+        const barH = Math.max(32, Math.round(bar.getBoundingClientRect().height) || 36);
+        if (overlay.style.top !== (barH + 'px')) overlay.style.top = barH + 'px';
         sidebar.style.visibility = 'hidden';
         renderSidebarTreeOverlay(overlay);
       } else {
-        if (overlay) overlay.remove();
+        if (overlay) {
+          overlay.remove();
+          streeLastOverlayHtml = '';
+        }
         sidebar.style.visibility = '';
         syncNativeRowChildBadges(sidebar);
       }
@@ -7829,7 +7905,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.0.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.0.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -7943,7 +8019,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.0.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.0.1</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -8032,7 +8108,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.0.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.0.1</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -8079,7 +8155,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.0.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.0.1')));
       }
     });
   }
@@ -8106,7 +8182,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.0.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.0.1</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -8587,11 +8663,15 @@ export function buildRuntimeScript(initialConfig = {}) {
     computeTelemetry();
     renderDock();
     syncPromptTimeline();
+    streeLastConvId = extractConversationId();
     syncSidebarTreeUI();
     refreshRemoteTelemetry();
     telemetryPollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible' && state.showVial) {
-        refreshRemoteTelemetry();
+      if (document.visibilityState === 'visible') {
+        if (state.showVial) refreshRemoteTelemetry();
+        if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') {
+          refreshSessionTree(false);
+        }
       }
     }, 15000);
     observer.observe(document.documentElement, {
@@ -8629,7 +8709,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.0.0',
+    version: '4.0.1',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -8750,6 +8830,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (overflowI18nRaf) cancelAnimationFrame(overflowI18nRaf);
       overflowI18nRoots.clear();
       if (telemetryPollTimer) clearInterval(telemetryPollTimer);
+      if (streeAutoRefreshTimer) clearTimeout(streeAutoRefreshTimer);
+      if (streeFollowupTimer) clearTimeout(streeFollowupTimer);
       if (cmdpSearchTimer) clearTimeout(cmdpSearchTimer);
       if (officialQuotaRetryTimer) {
         clearTimeout(officialQuotaRetryTimer);
@@ -8812,7 +8894,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.0.0',
+    version: '4.0.1',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

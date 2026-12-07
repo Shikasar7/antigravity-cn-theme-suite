@@ -92,6 +92,7 @@ function readAnnotationMeta(annotationsDir, convId) {
       title: titleMatch ? decodePbtxtString(titleMatch[1]) : '',
       pinned: /\bpinned\s*:\s*true\b/i.test(raw),
       archived: /\barchived\s*:\s*true\b/i.test(raw),
+      mtimeMs: st.mtimeMs || 0,
     };
     annotationFileCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, ann });
     return ann;
@@ -506,6 +507,9 @@ export function getSessionTree({ activeConvId = '', brainDir, treePath } = {}) {
   const spawnedSessionParentMap = Object.create(null);
   const annotationsDir = targetBrainDir ? path.join(path.dirname(targetBrainDir), 'annotations') : '';
   const hasAnnotationsDir = Boolean(annotationsDir && fs.existsSync(annotationsDir));
+  const conversationsDir = targetBrainDir ? path.join(path.dirname(targetBrainDir), 'conversations') : '';
+  const hasConversationsDir = Boolean(conversationsDir && fs.existsSync(conversationsDir));
+  const extraFreshConvIds = new Set();
 
   if (targetBrainDir && fs.existsSync(targetBrainDir)) {
     let subdirs = [];
@@ -578,11 +582,34 @@ export function getSessionTree({ activeConvId = '', brainDir, treePath } = {}) {
     }
   }
 
+  // 3. 兜底刚创建但尚未写入 transcript.jsonl 的新会话（要求本地存在对应 brain 目录或 conversations/*.db，避免已删除残留变成幽灵节点）
+  if (hasAnnotationsDir) {
+    try {
+      const annFiles = fs.readdirSync(annotationsDir).filter((f) => f.endsWith('.pbtxt'));
+      for (const f of annFiles) {
+        const cid = f.slice(0, -6);
+        if (!SAFE_CONV_ID_RE.test(cid) || metaById.has(cid)) continue;
+        const hasBrainDir = Boolean(targetBrainDir && fs.existsSync(path.join(targetBrainDir, cid)));
+        const hasConvDb = Boolean(hasConversationsDir && fs.existsSync(path.join(conversationsDir, `${cid}.db`)));
+        if (hasBrainDir || hasConvDb) {
+          extraFreshConvIds.add(cid);
+        }
+      }
+    } catch (_) {}
+  }
+  const safeActiveConvId = (typeof activeConvId === 'string' && SAFE_CONV_ID_RE.test(activeConvId.trim()))
+    ? activeConvId.trim()
+    : '';
+  if (safeActiveConvId && !metaById.has(safeActiveConvId) && !subagentParentMap[safeActiveConvId]) {
+    extraFreshConvIds.add(safeActiveConvId);
+  }
+
   // 合并有效父节点（manualParents > 自动发现的子会话父节点 > 自动 subagent 父节点，并确保无环与深度 <= 4）
   const unparentedSet = new Set(store.unparentedIds || []);
   const effectiveParentMap = Object.create(null);
   const allConvIds = new Set([
     ...metaById.keys(),
+    ...extraFreshConvIds,
     ...Object.keys(subagentParentMap),
     ...Object.keys(spawnedSessionParentMap),
     ...Object.keys(store.manualParents),
@@ -634,10 +661,13 @@ export function getSessionTree({ activeConvId = '', brainDir, treePath } = {}) {
     const isChildSession = Boolean(parentId && !isSubagent);
     if (isChildSession) totalChildSessions++;
 
-    const updatedAtMs = (meta && meta.updatedAtMs) || (subInfo && subInfo.createdAtMs) || 0;
+    const updatedAtMs = (meta && meta.updatedAtMs)
+      || (subInfo && subInfo.createdAtMs)
+      || (ann && ann.mtimeMs)
+      || (safeActiveConvId && cid === safeActiveConvId ? nowMs : 0);
     const autoTitle = isSubagent
       ? (subInfo.role || (meta && meta.title) || cid)
-      : ((ann && ann.title) || (meta && meta.title) || cid);
+      : ((ann && ann.title) || (meta && meta.title) || (safeActiveConvId && cid === safeActiveConvId ? '新对话' : cid));
 
     nodes.push({
       convId: cid,
