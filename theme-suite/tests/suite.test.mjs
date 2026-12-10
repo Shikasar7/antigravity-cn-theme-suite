@@ -74,8 +74,8 @@ import { fileURLToPath } from 'node:url';
 
 const __testDir = path.dirname(fileURLToPath(import.meta.url));
 
-test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支持 direct / hsl / rgb 三种 Token 格式生成', () => {
-  assert.deepEqual(THEME_ORDER, ['midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink']);
+test('八套主题定义完整（含液态玻璃、绯墨撞色、国风水墨与极简纯白）且支持 direct / hsl / rgb 三种 Token 格式生成', () => {
+  assert.deepEqual(THEME_ORDER, ['midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink', 'ink-wash', 'pure-minimal']);
   assert.equal(hexToRgbChannels('#1E1E2E'), '30 30 46');
   assert.match(hexToHslChannels('#1E1E2E'), /^\d+(\.\d+)?\s+\d+(\.\d+)?%\s+\d+(\.\d+)?%$/);
 
@@ -111,13 +111,34 @@ test('六套主题定义完整（含苹果液态玻璃与绯墨撞色）且支�
   const crimsonCss = buildThemeCss('crimson-ink');
   assert.match(crimsonCss, /#E60012/);
   assert.match(crimsonCss, /data:image\/svg\+xml/);
+  assert.doesNotMatch(crimsonCss, /points%3D%221186%2C144/, '绯墨主题不应再在窗口右上角外缘绘制会被圆角裁切露出黑块的斜切黑带');
   assert.match(crimsonCss, /5px\s+5px\s+0\s+#E60012/);
   assert.match(crimsonCss, /\.absolute\.left-0\.top-0/);
   assert.match(crimsonCss, /:not\(\.agy-user-bubble\)/);
 
+  const inkWashCss = buildThemeCss('ink-wash', { font: 'ink-serif' });
+  assert.match(inkWashCss, /data:image\/svg\+xml/);
+  assert.match(inkWashCss, /#B82924/);
+  assert.match(inkWashCss, /Noto Serif SC/);
+  assert.match(inkWashCss, /text-anchor%3D%22middle%22/);
+  assert.doesNotMatch(inkWashCss, /writing-mode%3D%22vertical-rl%22/);
+  assert.match(inkWashCss, /:not\(\.surface-composer-card\)/);
+  assert.match(inkWashCss, /data-agy-suite-theme="ink-wash"/);
+
+  const pureMinimalCss = buildThemeCss('pure-minimal');
+  assert.match(pureMinimalCss, /#FFFFFF/);
+  assert.match(pureMinimalCss, /#F1F2F4/);
+  assert.match(pureMinimalCss, /#D71921/);
+  assert.match(pureMinimalCss, /:not\(\.surface-composer-card\)/);
+  assert.match(pureMinimalCss, /text-underline-offset:\s*3px/);
+  assert.match(pureMinimalCss, /data-agy-suite-theme="pure-minimal"/);
+
   const runtimeSrc = buildRuntimeScript({ defaultTheme: 'crimson-ink' });
   assert.match(runtimeSrc, /Antigravity 美化汉化套件/);
   assert.match(runtimeSrc, /Digit6:\s*'crimson-ink'/);
+  assert.match(runtimeSrc, /Digit7:\s*'ink-wash'/);
+  assert.match(runtimeSrc, /Digit8:\s*'pure-minimal'/);
+  assert.match(runtimeSrc, /ink-serif/);
   assert.match(runtimeSrc, /coreLayoutCss/);
   assert.match(runtimeSrc, /\[data-testid=\\"title-menu-bar\\"\]/);
   assert.match(runtimeSrc, /agy-inline-telemetry/);

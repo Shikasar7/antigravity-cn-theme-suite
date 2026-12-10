@@ -30,11 +30,11 @@
 
 ---
 
-## 六套精雕视觉主题
+## 八套精雕视觉主题
 
-按 `Alt + 1 ~ 6` 伴随圆形光波过渡秒切主题，按 `Alt + 0` 一键还原原生外观，支持自动昼夜切换与三档光学动效（`Alt + Shift + O`）。
+按 `Alt + 1 ~ 8` 伴随圆形光波过渡秒切主题，按 `Alt + 0` 一键还原原生外观，支持自动昼夜切换与三档光学动效（`Alt + Shift + O`）。
 
-<img src="./docs/images/themes-gallery.png" alt="六套精雕视觉主题对比画廊" width="100%" />
+<img src="./docs/images/themes-gallery.png" alt="精雕视觉主题对比画廊" width="100%" />
 
 | 快捷键 | 主题 | 视觉特点 |
 | :---: | :--- | :--- |
@@ -43,7 +43,9 @@
 | `Alt + 3` | **3. 墨玉暖暗**（Warm Obsidian） | 深夜护眼暖调深色、零冷蓝光 + 琥珀苔绿微光 |
 | `Alt + 4` | **4. 霜瓷极简**（Frosted Ceramic） | 现代通透浅色 Bento 卡片质感 + 冰川折射微光 |
 | `Alt + 5` | **5. 苹果液态玻璃**（Apple Liquid Glass） | 深雾渐变底色 + `28px` 通透磨砂玻璃与柔和圆角 |
-| `Alt + 6` | **6. 绯墨撞色**（Crimson Ink） | Persona 5 潮流黑白红排版、斜切星芒角标与硬核绯红投影 |
+| `Alt + 6` | **6. 绯墨撞色**（Crimson Ink） | Persona 5 潮流黑白红排版、颗粒宣纸底纹与硬核绯红投影 |
+| `Alt + 7` | **7. 国风水墨**（Ink Wash） | 素宣竹影 × 竖排行楷题跋 × 朱砂点睛，自动联动清晰耐读的「墨韵古宋」字体 |
+| `Alt + 8` | **8. 极简纯白**（Pure Minimal） | 极净灰白层级 × 柔灰胶囊气泡 × 浅灰工业代码块 × Nothing 红点点睛 |
 
 ---
 
@@ -56,8 +58,8 @@
       <sub><strong>光学推理强度滑条（<code>Alt + Shift + E</code>）</strong><br />平滑跟手拖动、星芒充能反馈与原生模型胶囊实时联动</sub>
     </td>
     <td align="center" width="56%">
-      <img src="./docs/images/demo-theme-switch.gif" alt="六套主题圆形光波切肤与弹簧手风琴动效" width="100%" /><br />
-      <sub><strong>圆形光波切肤 &amp; 60fps 弹簧手风琴（<code>Alt + 1 ~ 6</code>）</strong><br />无撕裂光波过渡、实时切换主题与正文排版手风琴</sub>
+      <img src="./docs/images/demo-theme-switch.gif" alt="八套主题圆形光波切肤与弹簧手风琴动效" width="100%" /><br />
+      <sub><strong>圆形光波切肤 &amp; 60fps 弹簧手风琴（<code>Alt + 1 ~ 8</code>）</strong><br />无撕裂光波过渡、实时切换主题与正文排版手风琴</sub>
     </td>
   </tr>
 </table>
@@ -126,7 +128,7 @@ v4.0.0 在保留零外部依赖与非侵入式架构的前提下，将套件从�
 | `Alt + Shift + T` | 打开 / 收起美化汉化与效率增强控制面板 |
 | `Alt + Shift + Q` | 展开 / 收起上下文四维透视、5h / 7d 配额池与冒险日志 |
 | `Alt + Shift + G` | 打开 / 收起 Git 改动审查（双栏行号 Diff）与安全快照抽屉 |
-| `Alt + 1` ~ `Alt + 6` | 六套视觉主题秒切（`Alt + 0` 恢复原生） |
+| `Alt + 1` ~ `Alt + 8` | 八套视觉主题秒切（`Alt + 0` 恢复原生） |
 | `Alt + Shift + H` 或点 `×` | 真隐藏到后台 / 0ms 秒开免重载（`Shift + ×` 原生关闭） |
 | `Alt + Shift + E` | 打开 / 收起可拖动推理强度滑条 |
 | `Alt + Shift + L` | 中英文界面 0ms 热切换 |
@@ -160,9 +162,9 @@ flowchart LR
 ├── build-release.ps1         # 一键构建可分发 ZIP + SHA256SUMS.txt + manifest.json
 ├── installer/                # Windows 交互式一键安装 / 卸载脚本
 ├── plugin/zh-cn-experience/  # 官方规范中文体验插件（规则 + 技能）
-└── theme-suite/              # 核心零依赖 Node.js 守护进程、六套主题与自动化测试
+└── theme-suite/              # 核心零依赖 Node.js 守护进程、八套主题与自动化测试
     ├── src/
-    │   ├── themes.mjs             # 六套精雕主题与核心布局 CSS
+    │   ├── themes.mjs             # 八套精雕主题、四套字体预设与核心布局 CSS
     │   ├── optical-module.mjs     # 光学样式、60fps 液位动效与响应式排版 CSS
     │   ├── runtime-bundle.mjs     # 自包含浏览器运行时（控制台 / 命令面板 / 会话树 / 遥测 / Diff）
     │   ├── telemetry-collector.mjs# 增量式 transcript.jsonl 遥测、四维构成透视与 5h/7d 配额池

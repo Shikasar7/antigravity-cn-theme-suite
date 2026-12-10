@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 六套精雕主题体系（完整映射 Antigravity 2.0 全部 65+ 真实 CSS 变量）
+ * Antigravity 2.0 八套精雕主题体系（完整映射 Antigravity 2.0 全部 65+ 真实 CSS 变量）
  *
  * 覆盖核心令牌组：
  * - 画布与外壳：--background / --color-background / --content / --shell / --onyx-frame
@@ -13,7 +13,7 @@
 
 import { buildOpticalPageCss } from './optical-module.mjs';
 
-// 绯墨撞色（Persona 5 潮流游戏 UI × 极简黑白红手记排版）：92% 纯净颗粒宣纸白底 + 右上/右下克制 P5 斜切黑红折带、倾斜五角星与漫画半调网点
+// 绯墨撞色（Persona 5 潮流游戏 UI × 极简黑白红手记排版）：纯净细腻颗粒宣纸底纹，四边圆角无缝融合，彻底避免右上/右下边缘黑块裁切瑕疵
 const CRIMSON_INK_SVG = encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">` +
     `<defs>` +
@@ -22,50 +22,143 @@ const CRIMSON_INK_SVG = encodeURIComponent(
         `<feColorMatrix type="saturate" values="0"/>` +
         `<feComponentTransfer><feFuncA type="linear" slope="0.032"/></feComponentTransfer>` +
       `</filter>` +
-      `<pattern id="p5dots" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">` +
-        `<circle cx="3" cy="3" r="1.65" fill="#0C0C0E" fill-opacity="0.14"/>` +
-      `</pattern>` +
-      `<pattern id="p5dotsRed" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">` +
-        `<circle cx="3" cy="3" r="1.4" fill="#E60012" fill-opacity="0.22"/>` +
-      `</pattern>` +
     `</defs>` +
     `<rect width="1600" height="960" fill="#EBEAE4"/>` +
     `<rect width="1600" height="960" filter="url(#paper)"/>` +
-    /* 右上角 P5 游戏 UI 标志性斜切几何星芒与漫画半调网点（精控在右上角，零干扰正文） */
-    `<g>` +
-      /* 漫画半调网点斜切背板 */
-      `<polygon points="1175,168 1605,36 1605,212 1280,248" fill="url(#p5dots)"/>` +
-      `<polygon points="1310,205 1605,122 1605,182 1352,232" fill="url(#p5dotsRed)"/>` +
-      /* P5 锋利极黑斜切主折带（带纯白手剪纸厚描边） */
-      `<polygon points="1186,144 1608,28 1608,96 1236,174" fill="#0C0C0E" stroke="#F5F4EF" stroke-width="5" stroke-linejoin="miter"/>` +
-      /* 交叉斩出的 P5 绯红锐角锋刃（#E60012） */
-      `<polygon points="1126,192 1528,70 1546,104 1166,214" fill="#E60012" stroke="#0C0C0E" stroke-width="2.5" stroke-linejoin="miter"/>` +
-      /* 细尖速度线 */
-      `<polygon points="1078,176 1228,130 1232,138 1094,182" fill="#0C0C0E" fill-opacity="0.88"/>` +
-      `<polygon points="1264,218 1436,164 1440,170 1278,224" fill="#E60012" fill-opacity="0.85"/>` +
-      /* P5 标志性双层错位倾斜大五角星（右下红影 + 白剪纸粗边极黑主星） */
-      `<g transform="translate(1434, 114) rotate(-14)">` +
-        `<polygon points="0,-36 10,-11 36,-11 15,5 23,31 0,15 -23,31 -15,5 -36,-11 -10,-11" transform="translate(6, 5)" fill="#E60012"/>` +
-        `<polygon points="0,-36 10,-11 36,-11 15,5 23,31 0,15 -23,31 -15,5 -36,-11 -10,-11" fill="#0C0C0E" stroke="#F5F4EF" stroke-width="4.5" stroke-linejoin="miter"/>` +
-        `<polygon points="0,-16 4.5,-5 16,-5 6.8,2.2 10,13.5 0,6.8 -10,13.5 -6.8,2.2 -16,-5 -4.5,-5" fill="#F5F4EF"/>` +
-      `</g>` +
-      /* 副小星（朱砂红实心倾斜星，拉满动感层次） */
-      `<g transform="translate(1262, 162) rotate(18)">` +
-        `<polygon points="0,-17 4.8,-5.2 17,-5.2 7.2,2.4 10.8,14.5 0,7.2 -10.8,14.5 -7.2,2.4 -17,-5.2 -4.8,-5.2" fill="#E60012" stroke="#F5F4EF" stroke-width="3" stroke-linejoin="miter"/>` +
-      `</g>` +
+  `</svg>`
+);
+const CRIMSON_INK_BG_URI = `data:image/svg+xml,${CRIMSON_INK_SVG}`;
+
+// 国风水墨（素宣纸纹理 × 写意浓淡墨竹簇 × 双燕朱砂点睛 × 淡雅竖排行楷古诗题跋与朱砂闲章 × 远山雾霭，中央阅读区保持极净留白）
+const INK_WASH_SVG = encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">` +
+    `<defs>` +
+      `<filter id="xuanPaper" x="0%" y="0%" width="100%" height="100%">` +
+        `<feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch"/>` +
+        `<feColorMatrix type="saturate" values="0"/>` +
+        `<feComponentTransfer><feFuncA type="linear" slope="0.028"/></feComponentTransfer>` +
+      `</filter>` +
+      `<filter id="inkSoft" x="-18%" y="-18%" width="136%" height="136%">` +
+        `<feGaussianBlur stdDeviation="2.4"/>` +
+      `</filter>` +
+      `<filter id="inkCalli" x="-10%" y="-10%" width="120%" height="120%">` +
+        `<feGaussianBlur stdDeviation="0.45"/>` +
+      `</filter>` +
+      `<filter id="inkMist" x="-20%" y="-20%" width="140%" height="140%">` +
+        `<feGaussianBlur stdDeviation="16"/>` +
+      `</filter>` +
+      `<linearGradient id="xuanBase" x1="0%" y1="0%" x2="100%" y2="100%">` +
+        `<stop offset="0%" stop-color="#F4F3EE"/>` +
+        `<stop offset="52%" stop-color="#F1F0EA"/>` +
+        `<stop offset="100%" stop-color="#EAE8E1"/>` +
+      `</linearGradient>` +
+      `<linearGradient id="mistGrad" x1="0%" y1="100%" x2="0%" y2="0%">` +
+        `<stop offset="0%" stop-color="#1E2226" stop-opacity="0.095"/>` +
+        `<stop offset="46%" stop-color="#2B2F33" stop-opacity="0.036"/>` +
+        `<stop offset="100%" stop-color="#2B2F33" stop-opacity="0"/>` +
+      `</linearGradient>` +
+      `<radialGradient id="inkWashSpot" cx="50%" cy="50%" r="50%">` +
+        `<stop offset="0%" stop-color="#23262A" stop-opacity="0.072"/>` +
+        `<stop offset="65%" stop-color="#23262A" stop-opacity="0.02"/>` +
+        `<stop offset="100%" stop-color="#23262A" stop-opacity="0"/>` +
+      `</radialGradient>` +
+    `</defs>` +
+    `<rect width="1600" height="960" fill="url(#xuanBase)"/>` +
+    `<rect width="1600" height="960" filter="url(#xuanPaper)"/>` +
+    /* 远景淡墨山水竹林雾霭（融汇黑白水墨深远意境） */
+    `<path d="M0,960 L0,785 C190,732 330,824 535,772 C750,718 910,816 1145,760 C1340,712 1480,765 1600,726 L1600,960 Z" fill="url(#mistGrad)" filter="url(#inkMist)"/>` +
+    `<ellipse cx="1430" cy="240" rx="235" ry="145" fill="url(#inkWashSpot)"/>` +
+    `<ellipse cx="290" cy="810" rx="220" ry="125" fill="url(#inkWashSpot)"/>` +
+    /* 淡雅竖排行楷书法诗韵（全简体核心字防缺字回退 + 逐字 x/text-anchor="middle" 绝对水平居中对齐，绝不左右漂移） */
+    `<g fill="#1A1C1E" font-family="'STXingkai','Xingkai SC','FZShuTi','STKaiti','KaiTi','Kaiti SC','Noto Serif SC',serif" text-anchor="middle" filter="url(#inkCalli)">` +
+      /* 右侧偏上竖排淡墨行楷题跋 */
+      `<text x="1292" y="168" font-size="42" opacity="0.115"><tspan x="1292" dy="0">金</tspan><tspan x="1292" dy="50">风</tspan><tspan x="1292" dy="50">玉</tspan><tspan x="1292" dy="50">露</tspan></text>` +
+      `<text x="1222" y="218" font-size="33" opacity="0.082"><tspan x="1222" dy="0">清</tspan><tspan x="1222" dy="42">风</tspan><tspan x="1222" dy="42">摇</tspan><tspan x="1222" dy="42">翠</tspan><tspan x="1222" dy="42">竹</tspan></text>` +
+      /* 右侧偏下竖排题跋 + 朱砂闲章呼应 */
+      `<text x="1364" y="542" font-size="40" opacity="0.11"><tspan x="1364" dy="0">雨</tspan><tspan x="1364" dy="49">打</tspan><tspan x="1364" dy="49">浮</tspan><tspan x="1364" dy="49">萍</tspan></text>` +
+      `<text x="1306" y="586" font-size="28" opacity="0.075"><tspan x="1306" dy="0">竹</tspan><tspan x="1306" dy="36">影</tspan><tspan x="1306" dy="36">扫</tspan><tspan x="1306" dy="36">阶</tspan><tspan x="1306" dy="36">尘</tspan><tspan x="1306" dy="36">不</tspan><tspan x="1306" dy="36">动</tspan></text>` +
+      /* 左侧上缘极淡书韵呼应 */
+      `<text x="356" y="178" font-size="38" opacity="0.078"><tspan x="356" dy="0">我</tspan><tspan x="356" dy="48">自</tspan><tspan x="356" dy="48">飘</tspan><tspan x="356" dy="48">零</tspan></text>` +
+      `<text x="298" y="232" font-size="27" opacity="0.056"><tspan x="298" dy="0">墨</tspan><tspan x="298" dy="36">韵</tspan><tspan x="298" dy="36">生</tspan><tspan x="298" dy="36">香</tspan></text>` +
     `</g>` +
-    /* 右下角极克制 P5 斜切角标 + 半调网点 + 倾斜小红星（首尾呼应） */
+    /* 右下题跋旁朱砂小篆闲章（置于题跋下方右侧，留白匀称、不压字） */
+    `<g transform="translate(1355, 720)" opacity="0.54">` +
+      `<rect x="0" y="0" width="18" height="36" rx="2.5" fill="none" stroke="#B82924" stroke-width="1.5"/>` +
+      `<path d="M5,6.5 H13 M9,6.5 V15 M5,10.8 H13 M5,15 H13 M5,20.5 H13 M6,20.5 V30 M12,20.5 V30 M5,25.2 H13 M5,30 H13" stroke="#B82924" stroke-width="1.15" fill="none" stroke-linecap="square"/>` +
+    `</g>` +
+    /* 左侧上缘极淡朱砂引首小印（与「我」字保持清晰留白间距） */
+    `<g transform="translate(316, 146)" opacity="0.34">` +
+      `<rect x="0" y="0" width="13" height="24" rx="2" fill="none" stroke="#B82924" stroke-width="1.2"/>` +
+      `<path d="M3.5,5.5 H9.5 M6.5,5.5 V18.5 M3.5,12 H9.5 M3.5,18.5 H9.5" stroke="#B82924" stroke-width="1" fill="none"/>` +
+    `</g>` +
+    /* 远景淡墨生宣水晕竹影（柔焦衬底，拉开前后纵深） */
+    `<g fill="#1F2327" opacity="0.115" filter="url(#inkSoft)">` +
+      `<path d="M1612,412 Q1458,334 1318,242" stroke="#1F2327" stroke-width="3.6" fill="none"/>` +
+      `<path d="M1458,334 C1408,308 1364,296 1310,302 C1358,320 1408,332 1458,334 Z"/>` +
+      `<path d="M1468,330 C1434,284 1408,248 1380,210 C1406,256 1430,296 1468,330 Z"/>` +
+      `<path d="M1386,288 C1334,286 1288,294 1242,320 C1292,312 1340,304 1386,288 Z"/>` +
+      `<path d="M1508,362 C1544,316 1568,274 1588,228 C1556,278 1534,318 1508,362 Z"/>` +
+      /* 左下淡墨远竹 */
+      `<path d="M220,968 Q302,832 394,708" stroke="#1F2327" stroke-width="3.2" fill="none"/>` +
+      `<path d="M306,828 C258,798 220,782 174,782 C220,806 262,820 306,828 Z"/>` +
+      `<path d="M342,786 C378,744 416,716 462,694 C416,730 378,760 342,786 Z"/>` +
+    `</g>` +
+    /* 前景写意浓淡墨竹簇（右上斜逸出枝，宽窄有度、浓淡相宜、个字撇捺生姿） */
     `<g>` +
-      `<polygon points="1392,964 1604,842 1604,964" fill="url(#p5dots)"/>` +
-      `<polygon points="1442,964 1604,876 1604,912 1496,964" fill="#0C0C0E" stroke="#F5F4EF" stroke-width="4"/>` +
-      `<polygon points="1488,964 1604,904 1604,926 1524,964" fill="#E60012"/>` +
-      `<g transform="translate(1522, 898) rotate(-18)">` +
-        `<polygon points="0,-13 3.6,-4 13,-4 5.5,1.8 8.2,11 0,5.5 -8.2,11 -5.5,1.8 -13,-4 -3.6,-4" fill="#E60012" stroke="#F5F4EF" stroke-width="2.5"/>` +
+      `<path d="M1610,456 Q1474,370 1336,304" stroke="#181A1C" stroke-width="3.6" stroke-opacity="0.38" fill="none" stroke-linecap="round"/>` +
+      `<path d="M1516,396 Q1458,328 1410,256" stroke="#181A1C" stroke-width="2.4" stroke-opacity="0.32" fill="none" stroke-linecap="round"/>` +
+      `<path d="M1444,356 Q1382,350 1308,368" stroke="#181A1C" stroke-width="1.8" stroke-opacity="0.26" fill="none" stroke-linecap="round"/>` +
+      /* 浓墨主叶簇（饱满柳叶撇锋） */
+      `<g fill="#17191B" fill-opacity="0.42">` +
+        `<path d="M1414,264 C1356,246 1304,244 1252,266 C1308,266 1362,272 1414,264 Z"/>` +
+        `<path d="M1422,262 C1384,216 1356,178 1330,136 C1358,186 1384,226 1422,262 Z"/>` +
+        `<path d="M1428,268 C1422,216 1428,174 1450,130 C1436,180 1432,226 1428,268 Z"/>` +
+        `<path d="M1486,374 C1430,372 1380,388 1330,420 C1384,400 1436,386 1486,374 Z"/>` +
+        `<path d="M1498,382 C1464,424 1442,466 1426,518 C1454,470 1476,426 1498,382 Z"/>` +
+        `<path d="M1548,414 C1516,364 1500,318 1496,268 C1516,320 1532,368 1548,414 Z"/>` +
+      `</g>` +
+      /* 次淡墨副叶（层次错落，柔化边缘） */
+      `<g fill="#262A2E" fill-opacity="0.23">` +
+        `<path d="M1344,312 C1292,298 1246,302 1200,326 C1248,320 1296,318 1344,312 Z"/>` +
+        `<path d="M1352,310 C1324,266 1306,232 1292,192 C1314,236 1332,274 1352,310 Z"/>` +
+        `<path d="M1566,426 C1530,470 1506,514 1488,568 C1518,520 1542,474 1566,426 Z"/>` +
+        `<path d="M1588,354 C1542,324 1502,308 1456,304 C1502,324 1544,342 1588,354 Z"/>` +
+        `<path d="M1474,368 C1440,398 1410,428 1382,468 C1416,432 1446,400 1474,368 Z"/>` +
+      `</g>` +
+      /* 水墨飞白点苔 */
+      `<circle cx="1302" cy="236" r="2.6" fill="#181A1C" fill-opacity="0.30"/>` +
+      `<circle cx="1388" cy="432" r="2.0" fill="#181A1C" fill-opacity="0.24"/>` +
+      `<circle cx="1474" cy="226" r="1.7" fill="#181A1C" fill-opacity="0.26"/>` +
+      `<circle cx="1272" cy="292" r="1.4" fill="#181A1C" fill-opacity="0.22"/>` +
+    `</g>` +
+    /* 右上/中右双水墨飞燕 + 唯一朱砂点睛（参考图 2 点睛之笔） */
+    `<g transform="translate(1148, 204) rotate(-8)" opacity="0.62">` +
+      `<path d="M-28,6 C-12,-2 6,-6 25,-2 C10,4 -6,8 -28,6 Z" fill="#181A1C"/>` +
+      `<path d="M-4,-2 C-17,-15 -32,-24 -46,-28 C-30,-15 -17,-4 -6,2 Z" fill="#181A1C" opacity="0.88"/>` +
+      `<path d="M2,-4 C9,-17 17,-25 25,-31 C19,-18 13,-8 6,-2 Z" fill="#2A2E32" opacity="0.70"/>` +
+      `<path d="M23,-2 L32,-4 L24,1 Z" fill="#181A1C"/>` +
+      `<ellipse cx="14.5" cy="-2.2" rx="5.5" ry="2.3" fill="#B82924" opacity="0.95"/>` +
+    `</g>` +
+    `<g transform="translate(1414, 622) rotate(-14)" opacity="0.58">` +
+      `<path d="M-19,6 C-6,0 8,-4 21,-1 C8,5 -4,8 -19,6 Z" fill="#181A1C"/>` +
+      `<path d="M-2,-1 C-13,-15 -22,-25 -32,-32 C-19,-17 -11,-6 -4,2 Z" fill="#181A1C" opacity="0.90"/>` +
+      `<path d="M2,-2 C8,-14 15,-21 21,-25 C17,-15 11,-6 6,-1 Z" fill="#2A2E32" opacity="0.68"/>` +
+      `<path d="M19,-1 L26,-3 L20,1 Z" fill="#181A1C"/>` +
+      `<ellipse cx="12.5" cy="-1.2" rx="4.8" ry="2.2" fill="#B82924" opacity="0.95"/>` +
+    `</g>` +
+    /* 左下疏朗写意墨竹（与右上遥相呼应，保持低饱和不压字） */
+    `<g opacity="0.88">` +
+      `<path d="M262,968 Q334,872 422,798" stroke="#181A1C" stroke-width="2.8" stroke-opacity="0.28" fill="none" stroke-linecap="round"/>` +
+      `<g fill="#181A1C" fill-opacity="0.26">` +
+        `<path d="M350,860 C298,846 256,850 214,874 C260,868 306,866 350,860 Z"/>` +
+        `<path d="M362,852 C340,808 328,774 322,734 C342,778 354,814 362,852 Z"/>` +
+        `<path d="M398,818 C436,784 476,766 522,756 C478,780 438,800 398,818 Z"/>` +
+        `<path d="M390,826 C432,834 468,852 504,882 C464,860 426,844 390,826 Z"/>` +
       `</g>` +
     `</g>` +
   `</svg>`
 );
-const CRIMSON_INK_BG_URI = `data:image/svg+xml,${CRIMSON_INK_SVG}`;
+const INK_WASH_BG_URI = `data:image/svg+xml,${INK_WASH_SVG}`;
 
 export const FONT_PRESETS = {
   system: {
@@ -83,7 +176,13 @@ export const FONT_PRESETS = {
   wenkai: {
     id: 'wenkai',
     label: '霞鹜书卷',
-    sans: '"LXGW WenKai Screen", "LXGW WenKai", "Noto Serif CJK SC", "PingFang SC", "Microsoft YaHei UI", serif',
+    sans: '"LXGW WenKai Screen", "LXGW WenKai", "STKaiti", "KaiTi", "Noto Serif SC", "PingFang SC", "Microsoft YaHei UI", serif',
+    mono: '"JetBrains Mono", "Sarasa Mono SC", "Google Sans Code", "Cascadia Code", Consolas, monospace',
+  },
+  'ink-serif': {
+    id: 'ink-serif',
+    label: '墨韵古宋',
+    sans: '"Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "STZhongsong", "STSong", "LXGW WenKai Screen", "FangSong", "Songti SC", "Microsoft YaHei UI", serif',
     mono: '"JetBrains Mono", "Sarasa Mono SC", "Google Sans Code", "Cascadia Code", Consolas, monospace',
   },
 };
@@ -1058,9 +1157,9 @@ export const THEMES = {
         box-shadow: 7px 7px 0 #E60012 !important;
       }
 
-      /* 通用宣纸卡片：锐利棱角 + 1.5px 极黑实框 + 硬核实体偏移阴影 */
-      html[data-agy-suite-theme="crimson-ink"] .surface-opaque:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
-      html[data-agy-suite-theme="crimson-ink"] .bg-card:not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]) {
+      /* 通用宣纸卡片：锐利棱角 + 1.5px 极黑实框 + 硬核实体偏移阴影（排除输入框以免权重反压） */
+      html[data-agy-suite-theme="crimson-ink"] .surface-opaque:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="crimson-ink"] .bg-card:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]) {
         background: #F5F4EE !important;
         border: 1.5px solid #0C0C0E !important;
         border-radius: 3px !important;
@@ -1208,9 +1307,469 @@ export const THEMES = {
       }
     `,
   },
+
+  'ink-wash': {
+    id: 'ink-wash',
+    order: 7,
+    shortcut: 'Alt+7',
+    name: '国风水墨',
+    subtitle: 'Ink Wash · 素宣竹影 × 墨韵古宋 × 朱砂点睛',
+    mode: 'light',
+    tag: '水墨宣纸',
+    recommendedFont: 'ink-serif',
+    swatches: ['#F2F1EC', '#EAE8E0', '#1C1E20', '#5E6369', '#B82924'],
+    tokens: {
+      background: '#F2F1EC',
+      content: 'transparent',
+      shell: 'transparent',
+      sidebar: 'rgba(238, 237, 231, 0.88)',
+      sidebarMuted: 'rgba(28, 30, 32, 0.05)',
+      sidebarSecondary: 'rgba(28, 30, 32, 0.085)',
+      onyxFrame: 'transparent',
+      onyxRaised: 'rgba(250, 249, 245, 0.92)',
+      onyxWell: 'rgba(28, 30, 32, 0.048)',
+      onyxSelected: 'rgba(28, 30, 32, 0.08)',
+      onyxKey: 'rgba(250, 249, 245, 0.94)',
+      glass: 'rgba(249, 248, 244, 0.92)',
+      glassBorder: 'rgba(28, 30, 32, 0.13)',
+      glassHighlight: 'rgba(255, 255, 255, 0.85)',
+      scrim: 'rgba(20, 22, 24, 0.36)',
+      card: 'rgba(250, 249, 245, 0.90)',
+      popover: 'rgba(251, 250, 247, 0.98)',
+      muted: 'rgba(28, 30, 32, 0.055)',
+      input: 'rgba(252, 251, 248, 0.94)',
+      codeBg: '#1D1F21',
+      codeFg: '#E8E6DF',
+      editorCodeBg: '#1D1F21',
+      editorLineNumber: '#787C82',
+      foreground: '#1C1E20',
+      mutedForeground: '#5C6168',
+      placeholder: '#8A8F96',
+      border: 'rgba(28, 30, 32, 0.11)',
+      cardBorder: 'rgba(28, 30, 32, 0.14)',
+      primary: '#232629',
+      primaryHover: '#111315',
+      primaryForeground: '#F7F6F2',
+      cta: '#232629',
+      ctaForeground: '#F7F6F2',
+      secondary: 'rgba(28, 30, 32, 0.065)',
+      secondaryForeground: '#26292D',
+      accent: 'rgba(184, 41, 36, 0.09)',
+      accentForeground: '#9E1F1B',
+      link: '#9E2622',
+      ring: '#B82924',
+      focusRing: 'rgba(184, 41, 36, 0.28)',
+      focusRingOffset: '#F2F1EC',
+      homeGlow: 'rgba(28, 30, 32, 0.05)',
+      success: '#2F684E',
+      warning: '#9A5B1A',
+      error: '#B82924',
+      highlight: '#B82924',
+      selection: 'rgba(184, 41, 36, 0.14)',
+      diffInsertLine: 'rgba(47, 104, 78, 0.10)',
+      diffInsertText: 'rgba(47, 104, 78, 0.22)',
+      diffRemoveLine: 'rgba(184, 41, 36, 0.10)',
+      diffRemoveText: 'rgba(184, 41, 36, 0.22)',
+      scrollThumb: 'rgba(28, 30, 32, 0.22)',
+      scrollThumbHover: 'rgba(28, 30, 32, 0.42)',
+      shadowSm: '0 2px 8px rgba(24, 26, 28, 0.05)',
+      shadowMd: '0 8px 24px rgba(24, 26, 28, 0.08)',
+      shadowLg: '0 16px 40px rgba(24, 26, 28, 0.12)',
+      shadow: '0 12px 32px rgba(24, 26, 28, 0.10)',
+      chart1: '#232629',
+      chart2: '#B82924',
+      chart3: '#5C6168',
+      chart4: '#3F6A58',
+      chart5: '#8C6239',
+      chart6: '#7B8188',
+      auroraA: 'rgba(28, 30, 32, 0.04)',
+      auroraB: 'rgba(184, 41, 36, 0.035)',
+      auroraC: 'rgba(92, 97, 104, 0.04)',
+      spotlight: 'rgba(28, 30, 32, 0.025)',
+      ripple: 'rgba(184, 41, 36, 0.28)',
+      prismRim: 'rgba(184, 41, 36, 0.48)',
+      vialLiquid: '#B82924',
+      vialLiquidDeep: '#7A1A16',
+    },
+    extraCss: `
+      /* === 国风水墨（Ink Wash — 素宣竹影 × 竖排行草墨韵 × 朱砂点睛 × 清晰古宋排版） === */
+      html[data-agy-suite-theme="ink-wash"],
+      html[data-agy-suite-theme="ink-wash"] body {
+        background-color: #F2F1EC !important;
+        background-image: url("${INK_WASH_BG_URI}") !important;
+        background-size: cover !important;
+        background-position: center center !important;
+        background-attachment: fixed !important;
+      }
+
+      /* 令主壳层、主内容画布与滚动区底部纯色遮罩透明，使水墨竹影、竖排题跋与朱砂闲章丝滑舒展无断层横线 */
+      html[data-agy-suite-theme="ink-wash"] .agy-shell,
+      html[data-agy-suite-theme="ink-wash"] .agy-inset-shell,
+      html[data-agy-suite-theme="ink-wash"] .agy-sheet,
+      html[data-agy-suite-theme="ink-wash"] .browser-hole-opaque,
+      html[data-agy-suite-theme="ink-wash"] .agy-inset-shell .group\\/pane,
+      html[data-agy-suite-theme="ink-wash"] .agy-sheet div.flex-1.min-h-0.flex.flex-col {
+        background: transparent !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] .agy-sheet .absolute.bottom-0.pointer-events-none {
+        background: none !important;
+        background-image: none !important;
+      }
+
+      /* 顶栏：淡宣微透 + 极细淡墨底线 */
+      html[data-agy-suite-theme="ink-wash"] .agy-shell > .shrink-0.flex.bg-sidebar,
+      html[data-agy-suite-theme="ink-wash"] .agy-shell > .shrink-0.flex.bg-sidebar > .bg-sidebar {
+        background: rgba(242, 241, 236, 0.86) !important;
+        color: #1C1E20 !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] .agy-shell > .shrink-0.flex.bg-sidebar {
+        border-bottom: 1px solid rgba(28, 30, 32, 0.10) !important;
+      }
+
+      /* 左侧边栏：素宣淡墨卷轴 + 选中项朱砂细竖签 */
+      html[data-agy-suite-theme="ink-wash"] .agy-inset-shell .bg-sidebar.h-full.w-full.flex-col,
+      html[data-agy-suite-theme="ink-wash"] aside {
+        background: rgba(239, 238, 232, 0.86) !important;
+        border-right: 1px solid rgba(28, 30, 32, 0.10) !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] .agy-inset-shell .bg-sidebar [aria-current="page"],
+      html[data-agy-suite-theme="ink-wash"] .agy-inset-shell .bg-sidebar [data-active="true"] {
+        background: rgba(28, 30, 32, 0.075) !important;
+        box-shadow: inset 2.5px 0 0 #B82924 !important;
+        color: #151719 !important;
+        font-weight: 600 !important;
+      }
+
+      /* 通用宣纸卡片与弹窗：轻盈通透宣纸实底，保障阅读 100% 清晰无底纹干扰（排除输入框以免权重覆盖） */
+      html[data-agy-suite-theme="ink-wash"] .surface-opaque:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="ink-wash"] .bg-card:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]) {
+        background: rgba(251, 250, 247, 0.90) !important;
+        border: 1px solid rgba(28, 30, 32, 0.12) !important;
+        box-shadow: 0 3px 14px rgba(24, 26, 28, 0.045) !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] [role="dialog"],
+      html[data-agy-suite-theme="ink-wash"] [role="alertdialog"],
+      html[data-agy-suite-theme="ink-wash"] [aria-modal="true"],
+      html[data-agy-suite-theme="ink-wash"] [role="menu"],
+      html[data-agy-suite-theme="ink-wash"] [data-testid="title-menu-bar"] .border-menu-border {
+        background: rgba(251, 250, 247, 0.98) !important;
+        border: 1px solid rgba(28, 30, 32, 0.15) !important;
+        box-shadow: 0 14px 36px rgba(24, 26, 28, 0.12) !important;
+      }
+
+      /* 用户消息气泡：素宣纸笺 + 极雅致浓墨细框与右侧/左侧墨韵微边 */
+      html[data-agy-suite-theme="ink-wash"] .agy-user-bubble,
+      html[data-agy-suite-theme="ink-wash"] .agy-user-bubble.bg-card,
+      html[data-agy-suite-theme="ink-wash"] [data-testid="user-message-bubble"] {
+        background: rgba(247, 246, 241, 0.94) !important;
+        color: #1A1C1E !important;
+        border: 1px solid rgba(28, 30, 32, 0.15) !important;
+        border-left: 2.5px solid #2A2D31 !important;
+        border-radius: 12px !important;
+        box-shadow: 0 2px 10px rgba(24, 26, 28, 0.045) !important;
+      }
+
+      /* 东方书卷排版：清晰古宋标题 + 极克制朱砂方印点睛 + 朱砂竖线引用 */
+      html[data-agy-suite-theme="ink-wash"] [data-agy-chat-col="1"] h1,
+      html[data-agy-suite-theme="ink-wash"] [data-agy-chat-col="1"] h2,
+      html[data-agy-suite-theme="ink-wash"] [data-agy-chat-col="1"] h3 {
+        font-family: "Noto Serif SC", "Source Han Serif SC", "STZhongsong", "STSong", "LXGW WenKai", var(--agy-font-sans), serif !important;
+        letter-spacing: 0.03em;
+        color: #16181A !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] [data-agy-chat-col="1"] h2 {
+        border-bottom: 1px solid rgba(28, 30, 32, 0.12) !important;
+        padding-bottom: 4px !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] [data-agy-chat-col="1"] h2::before {
+        content: "";
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 8px;
+        vertical-align: 2px;
+        border-radius: 1.5px;
+        background: #B82924;
+        box-shadow: 0 0 0 1.5px rgba(184, 41, 36, 0.18);
+      }
+      html[data-agy-suite-theme="ink-wash"] blockquote {
+        border-left: 2.5px solid #B82924 !important;
+        background: rgba(28, 30, 32, 0.032) !important;
+        padding: 6px 13px !important;
+        border-radius: 0 8px 8px 0 !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] :not(pre) > code:not([class*="language-"]) {
+        background: rgba(28, 30, 32, 0.075) !important;
+        color: #232629 !important;
+        border: 1px solid rgba(28, 30, 32, 0.10) !important;
+        border-radius: 5px !important;
+        padding: 1px 5px !important;
+      }
+
+      /* 代码块：松烟墨砚台深底 + 素宣柔亮代码字，沉稳对比极易扫读 */
+      html[data-agy-suite-theme="ink-wash"] pre,
+      html[data-agy-suite-theme="ink-wash"] [data-code-block] {
+        --foreground: #E8E6DF !important;
+        --muted-foreground: #969A9F !important;
+        background: #1D1F21 !important;
+        color: #E8E6DF !important;
+        border: 1px solid rgba(28, 30, 32, 0.22) !important;
+        box-shadow: 0 6px 20px rgba(24, 26, 28, 0.10) !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] pre code {
+        color: #E8E6DF !important;
+        background: transparent !important;
+        border: none !important;
+      }
+
+      /* 输入框卡片：素宣书案笺，聚焦现细朱砂微韵 */
+      html[data-agy-suite-theme="ink-wash"] .surface-composer-card {
+        background: rgba(252, 251, 248, 0.95) !important;
+        border: 1px solid rgba(28, 30, 32, 0.16) !important;
+        box-shadow: 0 6px 22px rgba(24, 26, 28, 0.065) !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] .surface-composer-card:focus-within {
+        border-color: rgba(184, 41, 36, 0.48) !important;
+        box-shadow: 0 0 0 1px rgba(184, 41, 36, 0.22), 0 8px 26px rgba(24, 26, 28, 0.08) !important;
+      }
+      html[data-agy-suite-theme="ink-wash"] .agy-composer-ctx-strip {
+        background: rgba(250, 249, 245, 0.86) !important;
+        border: 1px solid rgba(28, 30, 32, 0.10) !important;
+      }
+    `,
+  },
+
+  'pure-minimal': {
+    id: 'pure-minimal',
+    order: 8,
+    shortcut: 'Alt+8',
+    name: '极简纯白',
+    subtitle: 'Pure Minimal · 纯白层级 × 柔灰胶囊 × 红点点睛',
+    mode: 'light',
+    tag: '极简纯白',
+    swatches: ['#FFFFFF', '#F5F6F8', '#111113', '#8E929B', '#D71921'],
+    tokens: {
+      background: '#F5F6F8',
+      content: '#FFFFFF',
+      shell: '#F5F6F8',
+      sidebar: '#FAFAFB',
+      sidebarMuted: 'rgba(17, 17, 19, 0.04)',
+      sidebarSecondary: 'rgba(17, 17, 19, 0.07)',
+      onyxFrame: '#F5F6F8',
+      onyxRaised: '#FFFFFF',
+      onyxWell: '#F1F2F4',
+      onyxSelected: '#FFFFFF',
+      onyxKey: '#FFFFFF',
+      glass: 'rgba(255, 255, 255, 0.94)',
+      glassBorder: 'rgba(17, 17, 19, 0.085)',
+      glassHighlight: 'rgba(255, 255, 255, 0.96)',
+      scrim: 'rgba(17, 17, 19, 0.26)',
+      card: '#FFFFFF',
+      popover: '#FFFFFF',
+      muted: '#F2F3F5',
+      input: '#FFFFFF',
+      codeBg: '#F4F5F7',
+      codeFg: '#1D2129',
+      editorCodeBg: '#F4F5F7',
+      editorLineNumber: '#9BA0AA',
+      foreground: '#111113',
+      mutedForeground: '#6E727B',
+      placeholder: '#9EA3AC',
+      border: 'rgba(17, 17, 19, 0.08)',
+      cardBorder: 'rgba(17, 17, 19, 0.09)',
+      primary: '#111113',
+      primaryHover: '#26272B',
+      primaryForeground: '#FFFFFF',
+      cta: '#111113',
+      ctaForeground: '#FFFFFF',
+      secondary: '#F1F2F4',
+      secondaryForeground: '#18191C',
+      accent: 'rgba(215, 25, 33, 0.08)',
+      accentForeground: '#C4161D',
+      link: '#111113',
+      ring: '#111113',
+      focusRing: 'rgba(17, 17, 19, 0.18)',
+      focusRingOffset: '#FFFFFF',
+      homeGlow: 'rgba(17, 17, 19, 0.03)',
+      success: '#15803D',
+      warning: '#B45309',
+      error: '#D71921',
+      highlight: '#D71921',
+      selection: 'rgba(17, 17, 19, 0.11)',
+      diffInsertLine: 'rgba(21, 128, 61, 0.08)',
+      diffInsertText: 'rgba(21, 128, 61, 0.18)',
+      diffRemoveLine: 'rgba(215, 25, 33, 0.08)',
+      diffRemoveText: 'rgba(215, 25, 33, 0.18)',
+      scrollThumb: 'rgba(17, 17, 19, 0.14)',
+      scrollThumbHover: 'rgba(17, 17, 19, 0.30)',
+      shadowSm: '0 1px 4px rgba(17, 17, 19, 0.045)',
+      shadowMd: '0 6px 20px rgba(17, 17, 19, 0.065)',
+      shadowLg: '0 14px 36px rgba(17, 17, 19, 0.10)',
+      shadow: '0 10px 30px rgba(17, 17, 19, 0.08)',
+      chart1: '#111113',
+      chart2: '#D71921',
+      chart3: '#6E727B',
+      chart4: '#A1A6B0',
+      chart5: '#2D3036',
+      chart6: '#E05258',
+      auroraA: 'rgba(17, 17, 19, 0.02)',
+      auroraB: 'rgba(215, 25, 33, 0.02)',
+      auroraC: 'rgba(17, 17, 19, 0.015)',
+      spotlight: 'rgba(17, 17, 19, 0.018)',
+      ripple: 'rgba(17, 17, 19, 0.16)',
+      prismRim: 'rgba(17, 17, 19, 0.28)',
+      vialLiquid: '#D71921',
+      vialLiquidDeep: '#991117',
+    },
+    extraCss: `
+      /* === 极简纯白（Pure Minimal — 参考 Nothing × Move 极净灰白层次 × 柔和胶囊 × 克制红点点睛） === */
+      html[data-agy-suite-theme="pure-minimal"],
+      html[data-agy-suite-theme="pure-minimal"] body {
+        background-color: #F5F6F8 !important;
+        background-image: none !important;
+      }
+
+      /* 顶栏：洁净纯白微雾 + 极细 1px 分割线 */
+      html[data-agy-suite-theme="pure-minimal"] .agy-shell > .shrink-0.flex.bg-sidebar,
+      html[data-agy-suite-theme="pure-minimal"] .agy-shell > .shrink-0.flex.bg-sidebar > .bg-sidebar {
+        background: #FAFAFB !important;
+        color: #111113 !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] .agy-shell > .shrink-0.flex.bg-sidebar {
+        border-bottom: 1px solid rgba(17, 17, 19, 0.065) !important;
+      }
+
+      /* 主工作区圆角卡片：精准仅命中唯一圆角画布卡片，外层保持 #F5F6F8 柔灰背板拉开空间层级 */
+      html[data-agy-suite-theme="pure-minimal"] .agy-sheet .browser-hole-opaque > div.flex-1.min-h-0.flex.flex-col:not(.browser-hole-opaque):not(.browser-hole-ancestor):not(.relative) {
+        background: #FFFFFF !important;
+        box-shadow: 0 1px 8px rgba(17, 17, 19, 0.035), inset 0 0 0 1px rgba(17, 17, 19, 0.055) !important;
+      }
+
+      /* 左侧边栏：一阶柔白 #FAFAFB，选中项浮起为纯白胶囊并缀一颗精致 Nothing 红点 */
+      html[data-agy-suite-theme="pure-minimal"] .agy-inset-shell .bg-sidebar.h-full.w-full.flex-col,
+      html[data-agy-suite-theme="pure-minimal"] aside {
+        background: #FAFAFB !important;
+        border-right: 1px solid rgba(17, 17, 19, 0.065) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] .agy-inset-shell .bg-sidebar [aria-current="page"],
+      html[data-agy-suite-theme="pure-minimal"] .agy-inset-shell .bg-sidebar [data-active="true"] {
+        background: #FFFFFF !important;
+        color: #111113 !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 4px rgba(17, 17, 19, 0.06), inset 0 0 0 1px rgba(17, 17, 19, 0.075), inset 3px 0 0 #D71921 !important;
+      }
+
+      /* 用户消息气泡（图 5 灵魂）：柔和冷浅灰胶囊 + 高对比纯黑炭字 + 极简无重影 */
+      html[data-agy-suite-theme="pure-minimal"] .agy-user-bubble,
+      html[data-agy-suite-theme="pure-minimal"] .agy-user-bubble.bg-card,
+      html[data-agy-suite-theme="pure-minimal"] [data-testid="user-message-bubble"] {
+        background: #F1F2F4 !important;
+        color: #111113 !important;
+        border: 1px solid rgba(17, 17, 19, 0.055) !important;
+        border-radius: 18px !important;
+        box-shadow: none !important;
+      }
+
+      /* 通用卡片与弹窗：极净纯白 + 超细腻 1px 灰框 + 轻盈投影（排除输入框以免权重反压） */
+      html[data-agy-suite-theme="pure-minimal"] .surface-opaque:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]),
+      html[data-agy-suite-theme="pure-minimal"] .bg-card:not(.surface-composer-card):not(.border-menu-border):not(.agy-user-bubble):not([data-testid="user-message-bubble"]):not([role="menu"]):not(.agy-overlay):not([role="dialog"]):not([role="listbox"]) {
+        background: #FFFFFF !important;
+        border: 1px solid rgba(17, 17, 19, 0.08) !important;
+        box-shadow: 0 2px 10px rgba(17, 17, 19, 0.035) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] [role="dialog"],
+      html[data-agy-suite-theme="pure-minimal"] [role="alertdialog"],
+      html[data-agy-suite-theme="pure-minimal"] [aria-modal="true"],
+      html[data-agy-suite-theme="pure-minimal"] [role="menu"],
+      html[data-agy-suite-theme="pure-minimal"] [data-testid="title-menu-bar"] .border-menu-border {
+        background: #FFFFFF !important;
+        border: 1px solid rgba(17, 17, 19, 0.09) !important;
+        box-shadow: 0 12px 34px rgba(17, 17, 19, 0.09) !important;
+      }
+
+      /* 浅灰工业风代码块：与纯白界面浑然一体，高可读清晰炭墨字 */
+      html[data-agy-suite-theme="pure-minimal"] pre,
+      html[data-agy-suite-theme="pure-minimal"] [data-code-block] {
+        background: #F4F5F7 !important;
+        color: #1D2129 !important;
+        border: 1px solid rgba(17, 17, 19, 0.08) !important;
+        box-shadow: none !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] :not(pre) > code:not([class*="language-"]) {
+        background: #F1F2F4 !important;
+        color: #111113 !important;
+        border: 1px solid rgba(17, 17, 19, 0.07) !important;
+        border-radius: 6px !important;
+        padding: 1px 5px !important;
+      }
+
+      /* 文件链接胶囊与正文普通外链：胶囊用冷灰描边，普通外链配克制炭灰细下划线、悬停点睛红 */
+      html[data-agy-suite-theme="pure-minimal"] [data-agy-chat-col="1"] a:not(.inline-pill):not([data-uri]) {
+        color: #111113 !important;
+        text-decoration: underline !important;
+        text-underline-offset: 3px !important;
+        text-decoration-thickness: 1px !important;
+        text-decoration-color: rgba(17, 17, 19, 0.34) !important;
+        transition: color 140ms ease, text-decoration-color 140ms ease !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] [data-agy-chat-col="1"] a:not(.inline-pill):not([data-uri]):hover {
+        color: #D71921 !important;
+        text-decoration-color: rgba(215, 25, 33, 0.65) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] [data-uri].inline-pill,
+      html[data-agy-suite-theme="pure-minimal"] .inline-pill[data-uri],
+      html[data-agy-suite-theme="pure-minimal"] a[href^="file://"] {
+        color: #111113 !important;
+        background: #F3F4F6 !important;
+        border: 1px solid rgba(17, 17, 19, 0.10) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] [data-uri].inline-pill:hover,
+      html[data-agy-suite-theme="pure-minimal"] .inline-pill[data-uri]:hover,
+      html[data-agy-suite-theme="pure-minimal"] a[href^="file://"]:hover {
+        color: #D71921 !important;
+        background: rgba(215, 25, 33, 0.06) !important;
+        border-color: rgba(215, 25, 33, 0.28) !important;
+      }
+
+      /* 浮空纯白大圆角输入框（融合图 4 分段控件与图 5 胶囊输入框质感） */
+      html[data-agy-suite-theme="pure-minimal"] .surface-composer-card {
+        background: #FFFFFF !important;
+        border: 1px solid rgba(17, 17, 19, 0.10) !important;
+        border-radius: 22px !important;
+        box-shadow: 0 4px 18px rgba(17, 17, 19, 0.05) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] .surface-composer-card:focus-within {
+        border-color: rgba(17, 17, 19, 0.30) !important;
+        box-shadow: 0 0 0 1px rgba(17, 17, 19, 0.14), 0 6px 24px rgba(17, 17, 19, 0.075) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] .agy-composer-ctx-strip {
+        background: #F7F8FA !important;
+        border: 1px solid rgba(17, 17, 19, 0.06) !important;
+      }
+
+      /* 引用块：极简纯黑细竖线 + 柔白微灰底 */
+      html[data-agy-suite-theme="pure-minimal"] blockquote {
+        border-left: 2.5px solid #111113 !important;
+        background: #F8F9FA !important;
+        padding: 6px 13px !important;
+        border-radius: 0 8px 8px 0 !important;
+      }
+
+      /* 推理强度极高档：极简炭黑底 + Nothing 红点能量条 */
+      html[data-agy-suite-theme="pure-minimal"] .agy-inline-effort[data-level="extra-high"] {
+        background: #111113 !important;
+        color: #FFFFFF !important;
+        border-color: #111113 !important;
+        box-shadow: 0 2px 8px rgba(17, 17, 19, 0.12) !important;
+      }
+      html[data-agy-suite-theme="pure-minimal"] .agy-inline-effort[data-level="extra-high"] .agy-ef-bar.on {
+        background: #D71921 !important;
+      }
+    `,
+  },
 };
 
-export const THEME_ORDER = ['midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink'];
+export const THEME_ORDER = ['midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink', 'ink-wash', 'pure-minimal'];
 
 export function hexToHslChannels(hex) {
   const clean = String(hex || '').replace('#', '').trim();
@@ -1393,7 +1952,7 @@ ${sel} .agy-composer-footer > :last-child {
   max-width: 100% !important;
 }
 
-/* 输入框底栏内嵌：快捷光学推理强度胶囊 & 实时用量/缓存命中遥测条（全 6 套浅/深色主题统一强锁单行防折行） */
+/* 输入框底栏内嵌：快捷光学推理强度胶囊 & 实时用量/缓存命中遥测条（全 8 套浅/深色主题统一强锁单行防折行） */
 ${sel} .agy-inline-effort {
   display: inline-flex !important;
   flex-direction: row !important;

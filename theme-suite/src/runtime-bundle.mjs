@@ -1,8 +1,8 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.0.1
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.0
  *
  * 完整功能矩阵：
- * - 六套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色黑白红）+ 原生还原（Alt+1~6 / Alt+0）
+ * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
  * - 光学动效引擎（地平线极光、指针视差微光、点击光学涟漪、棱镜聚焦呼吸、阻尼弹簧、闲置 0fps 休眠，Alt+Shift+O 切档）
  * - 硼硅玻璃全息遥测与 5h 模型配额池 + 输入框实时速率/缓存命中/上下文占比条 + 快捷光学推理强度滑条
  * - 长代码块智能一键折叠（超 18 行自动挂载玻璃收起条，零破坏原生代码与复制）
@@ -45,13 +45,15 @@ export function buildRuntimeScript(initialConfig = {}) {
     codeFold: initialConfig.defaultCodeFold !== false,
     showTimeline: initialConfig.defaultShowTimeline !== false,
     autoFollowSystem: Boolean(initialConfig.defaultAutoFollowSystem),
-    lightPair: ['warm-paper', 'frosted-ceramic', 'crimson-ink'].includes(initialConfig.lightPair)
+    lightPair: ['warm-paper', 'frosted-ceramic', 'crimson-ink', 'ink-wash', 'pure-minimal'].includes(initialConfig.lightPair)
       ? initialConfig.lightPair
       : 'warm-paper',
     darkPair: ['midnight', 'warm-obsidian', 'storm-glass'].includes(initialConfig.darkPair)
       ? initialConfig.darkPair
       : 'midnight',
     font: FONT_PRESETS[initialConfig.defaultFont] ? initialConfig.defaultFont : 'sarasa',
+    fontBeforeTheme: '',
+    autoFontFromTheme: '',
     customFont: typeof initialConfig.defaultCustomFont === 'string' ? initialConfig.defaultCustomFont.trim().slice(0, 80) : '',
     radius: RADIUS_PRESETS[initialConfig.defaultRadius] ? initialConfig.defaultRadius : 'balanced',
     scale: (() => {
@@ -497,9 +499,11 @@ export function buildRuntimeScript(initialConfig = {}) {
           codeFold: typeof parsed.codeFold === 'boolean' ? parsed.codeFold : PAYLOAD.defaults.codeFold,
           showTimeline: typeof parsed.showTimeline === 'boolean' ? parsed.showTimeline : PAYLOAD.defaults.showTimeline,
           autoFollowSystem: typeof parsed.autoFollowSystem === 'boolean' ? parsed.autoFollowSystem : PAYLOAD.defaults.autoFollowSystem,
-          lightPair: ['warm-paper', 'frosted-ceramic', 'crimson-ink'].includes(parsed.lightPair) ? parsed.lightPair : PAYLOAD.defaults.lightPair,
+          lightPair: ['warm-paper', 'frosted-ceramic', 'crimson-ink', 'ink-wash', 'pure-minimal'].includes(parsed.lightPair) ? parsed.lightPair : PAYLOAD.defaults.lightPair,
           darkPair: ['midnight', 'warm-obsidian', 'storm-glass'].includes(parsed.darkPair) ? parsed.darkPair : PAYLOAD.defaults.darkPair,
           font: PAYLOAD.fonts[parsed.font] ? parsed.font : PAYLOAD.defaults.font,
+          fontBeforeTheme: PAYLOAD.fonts[parsed.fontBeforeTheme] ? parsed.fontBeforeTheme : '',
+          autoFontFromTheme: typeof parsed.autoFontFromTheme === 'string' && PAYLOAD.themes[parsed.autoFontFromTheme] ? parsed.autoFontFromTheme : '',
           customFont: typeof parsed.customFont === 'string' ? parsed.customFont.trim().slice(0, 80) : PAYLOAD.defaults.customFont,
           radius: PAYLOAD.radii[parsed.radius] ? parsed.radius : PAYLOAD.defaults.radius,
           scale: (() => {
@@ -2558,6 +2562,19 @@ export function buildRuntimeScript(initialConfig = {}) {
       border: 1px solid var(--d-border);
       background: var(--d-card-bg);
     }
+    .seg.seg-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .seg.seg-grid-4 .seg-btn {
+      padding: 5px 4px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .seg-btn {
       border: none;
       background: transparent;
@@ -3175,12 +3192,28 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
   });
 
+  function syncThemeRecommendedFont(nextTheme) {
+    const nextThemeObj = PAYLOAD.themes[nextTheme];
+    const recFont = nextThemeObj && nextThemeObj.recommendedFont;
+    if (recFont && PAYLOAD.fonts[recFont] && !String(state.customFont || '').trim()) {
+      if (!state.autoFontFromTheme) state.fontBeforeTheme = state.font;
+      state.font = recFont;
+      state.autoFontFromTheme = nextTheme;
+    } else if (state.autoFontFromTheme) {
+      if (PAYLOAD.fonts[state.fontBeforeTheme]) state.font = state.fontBeforeTheme;
+      state.autoFontFromTheme = '';
+      state.fontBeforeTheme = '';
+    }
+  }
+
   function switchThemeWithTransition(nextTheme, originPoint, toastMsg) {
     state.theme = nextTheme;
-    if (PAYLOAD.themes[nextTheme]) {
-      if (PAYLOAD.themes[nextTheme].mode === 'dark') state.darkPair = nextTheme;
+    const nextThemeObj = PAYLOAD.themes[nextTheme];
+    if (nextThemeObj) {
+      if (nextThemeObj.mode === 'dark') state.darkPair = nextTheme;
       else state.lightPair = nextTheme;
     }
+    syncThemeRecommendedFont(nextTheme);
     saveState(state);
 
     const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -3333,6 +3366,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     const next = e.matches ? state.darkPair : state.lightPair;
     if (state.theme !== next) {
       state.theme = next;
+      syncThemeRecommendedFont(next);
       syncAndRender('自动昼夜 · ' + PAYLOAD.themes[next].name);
     }
   }
@@ -3828,6 +3862,22 @@ export function buildRuntimeScript(initialConfig = {}) {
       vars['--d-pill-bg'] = 'rgba(255, 255, 255, 0.94)';
       vars['--d-card-bg'] = '#FFFFFF';
       vars['--d-border'] = 'rgba(10, 10, 12, 0.24)';
+    }
+    if (active && active.id === 'ink-wash') {
+      vars['--d-panel-bg'] = 'rgba(249, 248, 243, 0.96)';
+      vars['--d-pill-bg'] = 'rgba(248, 247, 242, 0.93)';
+      vars['--d-card-bg'] = 'rgba(252, 251, 248, 0.96)';
+      vars['--d-border'] = 'rgba(28, 30, 32, 0.14)';
+      vars['--d-accent'] = '#B82924';
+      vars['--d-accent-fg'] = '#FFFFFF';
+    }
+    if (active && active.id === 'pure-minimal') {
+      vars['--d-panel-bg'] = 'rgba(255, 255, 255, 0.97)';
+      vars['--d-pill-bg'] = 'rgba(255, 255, 255, 0.95)';
+      vars['--d-card-bg'] = '#F6F7F9';
+      vars['--d-border'] = 'rgba(17, 17, 19, 0.09)';
+      vars['--d-accent'] = '#111113';
+      vars['--d-accent-fg'] = '#FFFFFF';
     }
     for (const [k, v] of Object.entries(vars)) {
       host.style.setProperty(k, v);
@@ -7791,39 +7841,58 @@ export function buildRuntimeScript(initialConfig = {}) {
       const isStorm = id === 'storm-glass';
       const isSilk = id === 'midnight';
       const isCrimson = id === 'crimson-ink';
+      const isInkWash = id === 'ink-wash';
+      const isPureMinimal = id === 'pure-minimal';
       const winBg = isStorm
         ? 'background:radial-gradient(circle at 20% 20%, rgba(92,158,216,0.45), transparent 62%), radial-gradient(circle at 82% 78%, rgba(68,166,184,0.34), transparent 60%), linear-gradient(160deg, #0E1722 0%, #080E15 100%);'
         : isSilk
           ? 'background:#000000 radial-gradient(rgba(255,255,255,0.42) 1px, transparent 1.2px) 0 0/6px 6px;'
           : isCrimson
             ? 'background:linear-gradient(148deg, #FAF9F7 0%, #FAF9F7 56%, rgba(229,25,44,0.22) 60%, #FAF9F7 64%, #FAF9F7 100%);'
-            : 'background:' + t.background + ';';
+            : isInkWash
+              ? 'background:radial-gradient(circle at 84% 24%, rgba(28,30,32,0.16), transparent 46%), radial-gradient(circle at 24% 86%, rgba(28,30,32,0.10), transparent 52%), linear-gradient(160deg, #F5F4EF 0%, #EAE8E0 100%);'
+              : isPureMinimal
+                ? 'background:#FFFFFF;'
+                : 'background:' + t.background + ';';
       const sideStyle = isStorm
         ? 'background:rgba(255,255,255,0.10);backdrop-filter:blur(8px);border-right:1px solid rgba(255,255,255,0.18);'
         : isSilk
           ? 'background:rgba(10,11,14,0.82);border-right:1px solid rgba(255,255,255,0.14);'
           : isCrimson
             ? 'background:#0A0A0C;border-right:1.5px solid #0A0A0C;'
-            : 'background:' + t.sidebar + ';border-right:1px solid ' + t.border + ';';
+            : isInkWash
+              ? 'background:#EBEAE3;border-right:1px solid rgba(28,30,32,0.12);'
+              : isPureMinimal
+                ? 'background:#F7F8FA;border-right:1px solid rgba(17,17,19,0.08);'
+                : 'background:' + t.sidebar + ';border-right:1px solid ' + t.border + ';';
       const bubbleStyle = isStorm
         ? 'background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.24);border-radius:6px;'
         : isSilk
           ? 'background:rgba(24,25,30,0.86);border:1px solid rgba(255,255,255,0.18);'
           : isCrimson
             ? 'background:#0D0D10;border-left:2.5px solid #E5192C;'
-            : 'background:' + t.card + ';border:1px solid ' + t.border + ';';
+            : isInkWash
+              ? 'background:rgba(252,251,247,0.92);border:1px solid rgba(28,30,32,0.14);border-left:2px solid #B82924;'
+              : isPureMinimal
+                ? 'background:#F1F2F4;border:1px solid rgba(17,17,19,0.06);border-radius:6px;'
+                : 'background:' + t.card + ';border:1px solid ' + t.border + ';';
       const codeStyle = isStorm
         ? 'background:rgba(8,14,22,0.62);border:1px solid rgba(255,255,255,0.18);border-radius:5px;'
         : isSilk
           ? 'background:rgba(8,9,11,0.92);border:1px solid rgba(255,255,255,0.14);'
           : isCrimson
             ? 'background:#0C0C0F;border-top:2px solid #E5192C;'
-            : 'background:' + t.codeBg + ';border:1px solid ' + t.border + ';';
+            : isInkWash
+              ? 'background:#1D1F21;border:1px solid rgba(28,30,32,0.22);'
+              : isPureMinimal
+                ? 'background:#F4F5F7;border:1px solid rgba(17,17,19,0.08);'
+                : 'background:' + t.codeBg + ';border:1px solid ' + t.border + ';';
+      const pillDotBg = isInkWash ? '#B82924' : (isPureMinimal ? '#D71921' : t.primary);
       return (
         '<button type="button" class="theme-card' + (th.wideCard ? ' wide' : '') + (isActive ? ' active' : '') + '" data-theme-id="' + id + '">' +
           '<div class="mini-window" style="' + winBg + '">' +
             '<div class="mini-side" style="' + sideStyle + '">' +
-              '<div class="mini-pill" style="background:' + t.primary + '"></div>' +
+              '<div class="mini-pill" style="background:' + pillDotBg + '"></div>' +
               '<div class="mini-bar" style="background:' + t.mutedForeground + '"></div>' +
               '<div class="mini-bar" style="background:' + t.mutedForeground + ';width:54%"></div>' +
             '</div>' +
@@ -7905,7 +7974,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.0.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.1.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -8019,7 +8088,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.0.1</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.1.0</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -8038,7 +8107,7 @@ export function buildRuntimeScript(initialConfig = {}) {
               '<div class="kbd-grid">' +
                 '<div class="kbd-item"><span>命令面板</span><span class="kbd">Alt+K</span></div>' +
                 '<div class="kbd-item"><span>提问跳转</span><span class="kbd">Alt+[ / ]</span></div>' +
-                '<div class="kbd-item"><span>秒切六主题</span><span class="kbd">Alt+1~6</span></div>' +
+                '<div class="kbd-item"><span>秒切八主题</span><span class="kbd">Alt+1~8</span></div>' +
                 '<div class="kbd-item"><span>原生还原</span><span class="kbd">Alt+0</span></div>' +
                 '<div class="kbd-item"><span>套件面板</span><span class="kbd">Alt+⇧+T</span></div>' +
                 '<div class="kbd-item"><span>全息遥测</span><span class="kbd">Alt+⇧+Q</span></div>' +
@@ -8096,9 +8165,12 @@ export function buildRuntimeScript(initialConfig = {}) {
                 '<div class="typo-head"><span>段落间距</span><span class="typo-val" data-val-for="paraGap">' + (Number(state.paraGap) || 10) + 'px</span></div>' +
                 '<input type="range" class="typo-range" data-typo-range="paraGap" min="4" max="24" step="1" value="' + (Number(state.paraGap) || 10) + '" />' +
               '</div>' +
-              '<div class="row"><span class="row-label">中文字体</span><div class="seg">' + fontBtns + '</div></div>' +
+              '<div class="typo-slider-row">' +
+                '<div class="typo-head"><span>中文字体</span><span class="typo-val">' + ((PAYLOAD.fonts[state.font] && PAYLOAD.fonts[state.font].label) || '更纱研发') + '</span></div>' +
+                '<div class="seg seg-grid-4">' + fontBtns + '</div>' +
+              '</div>' +
               '<div class="font-input-row">' +
-                '<input type="text" class="font-input" data-custom-font="1" value="' + safeCustomFontAttr + '" placeholder="自定义字体名（如 PingFang SC / 微软雅黑）" />' +
+                '<input type="text" class="font-input" data-custom-font="1" value="' + safeCustomFontAttr + '" placeholder="自定义字体名（如 Noto Serif SC / 楷体 / 微软雅黑）" />' +
                 '<button type="button" class="mini-act-btn" data-action="reset-typography" title="恢复默认居中与排版">重置</button>' +
               '</div>' +
             '</div></div></div>' +
@@ -8108,7 +8180,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.0.1</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.0</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -8155,7 +8227,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.0.1')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.0')));
       }
     });
   }
@@ -8182,7 +8254,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.0.1</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.0</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -8299,6 +8371,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       syncAndRender('光学动效 · ' + (optObj ? optObj.label : opticalId));
     } else if (fontId) {
       state.font = fontId;
+      state.autoFontFromTheme = '';
+      state.fontBeforeTheme = '';
       syncAndRender('字体 · ' + PAYLOAD.fonts[fontId].label);
     } else if (radiusId) {
       state.radius = radiusId;
@@ -8318,6 +8392,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       state.lineHeight = 1.68;
       state.paraGap = 10;
       state.font = 'sarasa';
+      state.autoFontFromTheme = '';
+      state.fontBeforeTheme = '';
       state.customFont = '';
       syncAndRender('已恢复默认居中与阅读排版');
     } else if (dockModeId) {
@@ -8394,6 +8470,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       state.autoFollowSystem = !state.autoFollowSystem;
       if (state.autoFollowSystem && darkMql) {
         state.theme = darkMql.matches ? state.darkPair : state.lightPair;
+        syncThemeRecommendedFont(state.theme);
       }
       syncAndRender(state.autoFollowSystem ? '已开启自动昼夜配对' : '已关闭自动昼夜配对');
     } else if (action === 'toggle-boss-key') {
@@ -8488,6 +8565,10 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
     if (t.getAttribute && t.getAttribute('data-custom-font') === '1') {
       state.customFont = String(t.value || '').trim().slice(0, 80);
+      if (state.customFont) {
+        state.autoFontFromTheme = '';
+        state.fontBeforeTheme = '';
+      }
       if (customFontTimer) clearTimeout(customFontTimer);
       customFontTimer = setTimeout(() => {
         customFontTimer = null;
@@ -8505,6 +8586,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       applyTheme();
     } else if (t.getAttribute && t.getAttribute('data-custom-font') === '1') {
       state.customFont = String(t.value || '').trim().slice(0, 80);
+      if (state.customFont) {
+        state.autoFontFromTheme = '';
+        state.fontBeforeTheme = '';
+      }
       saveState(state);
       applyTheme();
       if (state.customFont) showToast('已应用自定义字体 · ' + state.customFont);
@@ -8627,6 +8712,8 @@ export function buildRuntimeScript(initialConfig = {}) {
         Digit4: 'frosted-ceramic',
         Digit5: 'storm-glass',
         Digit6: 'crimson-ink',
+        Digit7: 'ink-wash',
+        Digit8: 'pure-minimal',
         Digit0: 'native',
       };
       const nextTheme = map[e.code];
@@ -8709,7 +8796,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.0.1',
+    version: '4.1.0',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -8791,6 +8878,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     setFont(fontId) {
       if (!PAYLOAD.fonts[fontId]) throw new Error('未知字体预设: ' + fontId);
       state.font = fontId;
+      state.autoFontFromTheme = '';
+      state.fontBeforeTheme = '';
       syncAndRender('字体 · ' + PAYLOAD.fonts[fontId].label);
       return this.getState();
     },
@@ -8894,7 +8983,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.0.1',
+    version: '4.1.0',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),

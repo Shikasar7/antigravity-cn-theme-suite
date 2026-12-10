@@ -85,7 +85,7 @@ function Read-Choice {
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "          Antigravity 美化汉化套件 一键安装器" -ForegroundColor Cyan
-Write-Host "   v4.0.1 | 六套主题 | 命令面板与跨会话检索、多级会话树、四维占用透视、Git 审查与会话脱敏导出" -ForegroundColor DarkCyan
+Write-Host "   v4.1.0 | 八套主题 | 国风水墨 & 极简纯白、命令面板与跨会话检索、多级会话树、四维透视、Git 审查与脱敏导出" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -108,8 +108,8 @@ if ($detectedExe) {
 }
 
 # 2. 交互选择默认主题与组件
-$themeMap = @{ '1' = 'midnight'; '2' = 'warm-paper'; '3' = 'warm-obsidian'; '4' = 'frosted-ceramic'; '5' = 'storm-glass'; '6' = 'crimson-ink' }
-$chosenTheme = if ($DefaultTheme -and @('midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink', 'native') -contains $DefaultTheme) {
+$themeMap = @{ '1' = 'midnight'; '2' = 'warm-paper'; '3' = 'warm-obsidian'; '4' = 'frosted-ceramic'; '5' = 'storm-glass'; '6' = 'crimson-ink'; '7' = 'ink-wash'; '8' = 'pure-minimal' }
+$chosenTheme = if ($DefaultTheme -and @('midnight', 'warm-paper', 'warm-obsidian', 'frosted-ceramic', 'storm-glass', 'crimson-ink', 'ink-wash', 'pure-minimal', 'native') -contains $DefaultTheme) {
   $DefaultTheme
 } else {
   'midnight'
@@ -117,14 +117,16 @@ $chosenTheme = if ($DefaultTheme -and @('midnight', 'warm-paper', 'warm-obsidian
 
 if (-not $Silent) {
   Write-Host ""
-  Write-Host "请选择默认视觉主题（安装后在应用内按 Alt+1~6 随时自由切换）：" -ForegroundColor White
+  Write-Host "请选择默认视觉主题（安装后在应用内按 Alt+1~8 随时自由切换）：" -ForegroundColor White
   Write-Host "  [1] 黑银丝绸     — 高级黑银单色 + WebGL2 中心静谧丝绸波浪（默认）"
   Write-Host "  [2] 暖纸莫兰迪   — 仿纸面暖调浅色 + 古典矿物配色"
   Write-Host "  [3] 墨玉暖暗     — 暖调深色护眼、零冷蓝光"
   Write-Host "  [4] 霜瓷极简     — 现代通透浅色 Bento 质感"
   Write-Host "  [5] 苹果液态玻璃 — 极简深雾渐变 + Apple 通透磨砂玻璃与圆角"
-  Write-Host "  [6] 绯墨撞色     — 纯白宣纸 + 极黑墨块 + 朱砂红极简视觉艺术撞色"
-  $pick = Read-Choice -Prompt "请输入编号 [1-6，直接回车选 1]" -Default '1'
+  Write-Host "  [6] 绯墨撞色     — 宣纸颗粒 + 极黑墨块 + P5 绯红视觉艺术撞色"
+  Write-Host "  [7] 国风水墨     — 素宣竹影 × 淡雅行楷题跋 × 墨韵古宋 × 朱砂点睛"
+  Write-Host "  [8] 极简纯白     — 极净纯白层级 × 柔灰胶囊 × Nothing 红点点睛"
+  $pick = Read-Choice -Prompt "请输入编号 [1-8，直接回车选 1]" -Default '1'
   if ($themeMap.ContainsKey($pick)) { $chosenTheme = $themeMap[$pick] }
 }
 
@@ -325,7 +327,7 @@ Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host "  安装完成！常用快捷键与功能速查：" -ForegroundColor Green
 Write-Host "  - Alt + Shift + T  打开/收起应用内主题与光学控制面板"
-Write-Host "  - Alt + 1 ~ 6      秒切六套风格（黑银丝绸 / 暖纸 / 墨玉 / 霜瓷 / 苹果液态玻璃 / 绯墨撞色）"
+Write-Host "  - Alt + 1 ~ 8      秒切八套风格（黑银丝绸 / 暖纸 / 墨玉 / 霜瓷 / 液态玻璃 / 绯墨 / 国风水墨 / 极简纯白）"
 Write-Host "  - Alt + Shift + O  切换光学动效强度（沉浸 / 柔光 / 关闭）"
 Write-Host "  - Alt + 0          一键恢复官方原生样式"
 Write-Host "  - Alt + Shift + L  中英文界面热切换"

@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.0.1',
+  [string]$Version = '4.1.0',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件：六套主题（含黑银丝绸 / 苹果液态玻璃 / P5 绯墨撞色）、可拖动光学推理滑条、全息上下文遥测与 GitHub Releases 安全自动热更新。'
+  notes       = 'Antigravity 美化汉化套件 v4.1.0：八套精雕主题（新增国风水墨 + 墨韵古宋字体、极简纯白，修复绯墨撞色右上角黑块）、可拖动光学推理滑条、全息上下文遥测与 GitHub Releases 安全自动热更新。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

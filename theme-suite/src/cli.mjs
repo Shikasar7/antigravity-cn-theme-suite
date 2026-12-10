@@ -187,7 +187,7 @@ Antigravity 美化汉化套件 CLI
 
 应用内快捷键：
   Alt + Shift + T    打开/收起美化汉化控制面板
-  Alt + 1 ~ 6        在六套主题间秒切（黑银丝绸 / 暖纸 / 墨玉 / 霜瓷 / 苹果液态玻璃 / 绯墨撞色）
+  Alt + 1 ~ 8        在八套主题间秒切（黑银丝绸 / 暖纸 / 墨玉 / 霜瓷 / 液态玻璃 / 绯墨 / 国风水墨 / 极简纯白）
   Alt + 0            一键恢复官方默认样式
   Alt + Shift + L    热切换中文 / 英文 UI
   Alt + Shift + E    打开/收起推理强度拖动滑块
@@ -249,7 +249,7 @@ async function cmdWatch(cfg, replaceExisting = false) {
   let currentScript = buildRuntimeScript(cfg);
 
   logInfo(`[监听中] Antigravity 美化汉化与本地桥接守护进程已启动 (PID: ${process.pid}, CDP: ${cfg.cdpHost}:${cfg.cdpPort})`);
-  logInfo(`[提示] 支持六套主题秒切 (Alt+1~6)、中文热切换 (Alt+Shift+L)、瞬隐秒开 (${cfg.bossKey || DEFAULT_BOSS_KEY})、自动热更新 (${cfg.updateRepo || DEFAULT_UPDATE_REPO})。`);
+  logInfo(`[提示] 支持八套主题秒切 (Alt+1~8)、中文热切换 (Alt+Shift+L)、瞬隐秒开 (${cfg.bossKey || DEFAULT_BOSS_KEY})、自动热更新 (${cfg.updateRepo || DEFAULT_UPDATE_REPO})。`);
 
   // 启动时静默巡检快捷方式：若 Antigravity 官方更新覆盖了快捷方式参数则自动补回调试端口
   healAntigravityShortcuts({ cdpPort: cfg.cdpPort }).then((r) => {
