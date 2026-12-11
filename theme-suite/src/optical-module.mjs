@@ -1207,7 +1207,7 @@ export function getOpticalShadowCss() {
       background: var(--d-accent-soft);
     }
 
-    /* 顶栏右上角常驻胶囊组（5h 额度 + 可选顶栏主题切换，避让 Windows 右上角原生窗口按钮 156px） */
+    /* 顶栏右上角常驻胶囊组（命令 / Git / 5h 额度 / 可选顶栏主题切换，动态对齐原生顶栏图标中线并避让右侧按钮） */
     .top-bar-cluster,
     .top-bar-cluster * {
       -webkit-app-region: no-drag;
@@ -1215,17 +1215,54 @@ export function getOpticalShadowCss() {
     }
     .top-bar-cluster {
       position: fixed;
-      top: 4px;
-      right: 158px;
+      top: 13px;
+      right: 206px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       pointer-events: auto;
       z-index: 2147483642;
+      white-space: nowrap;
+    }
+    .top-bar-cluster.is-compact .top-quota-muted {
+      display: none;
+    }
+    .top-bar-cluster.is-tight {
+      gap: 4px;
+    }
+    .top-bar-cluster.is-tight .top-quota-bar {
+      display: none;
+    }
+    .top-bar-cluster.is-tight .top-quick-pill,
+    .top-bar-cluster.is-tight .top-quota-pill,
+    .top-bar-cluster.is-tight .top-theme-pill {
+      padding: 0 7px;
+      gap: 4px;
+    }
+    .top-bar-cluster.is-below-topbar .top-quick-pill,
+    .top-bar-cluster.is-below-topbar .top-quota-pill,
+    .top-bar-cluster.is-below-topbar .top-theme-pill {
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+    }
+    .top-bar-cluster.in-dock {
+      position: static !important;
+      top: auto !important;
+      right: auto !important;
+      z-index: auto;
+      flex-wrap: nowrap;
+      gap: 5px;
+      margin-bottom: -3px;
+    }
+    .top-bar-cluster.in-dock .top-quick-pill,
+    .top-bar-cluster.in-dock .top-quota-pill,
+    .top-bar-cluster.in-dock .top-theme-pill {
+      height: 26px;
+      padding: 0 9px;
+      box-shadow: var(--d-shadow);
     }
     .top-quota-pill,
     .top-theme-pill {
-      height: 22px;
+      height: 24px;
       padding: 0 9px;
       border-radius: 999px;
       border: 1px solid var(--d-border);
@@ -1238,6 +1275,9 @@ export function getOpticalShadowCss() {
       gap: 6px;
       font-size: 10.5px;
       font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
       font-variant-numeric: tabular-nums;
       pointer-events: auto;
       -webkit-app-region: no-drag;
@@ -1279,18 +1319,31 @@ export function getOpticalShadowCss() {
       transform: translateX(calc(100% - 28px));
       opacity: 0.42;
     }
+    .dock-wrap.mode-edge .top-bar-cluster.in-dock {
+      pointer-events: none;
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+      transform: translateX(calc(100% + 24px));
+      opacity: 0;
+    }
     .dock-wrap.bottom-left.mode-edge .dock-bar {
       transform: translateX(calc(-100% + 28px));
     }
+    .dock-wrap.bottom-left.mode-edge .top-bar-cluster.in-dock {
+      transform: translateX(calc(-100% - 24px));
+    }
     .dock-wrap.mode-edge.edge-open .dock-bar,
     .dock-wrap.mode-edge.is-open .dock-bar,
-    .dock-wrap.mode-edge:focus-within .dock-bar {
+    .dock-wrap.mode-edge:focus-within .dock-bar,
+    .dock-wrap.mode-edge.edge-open .top-bar-cluster.in-dock,
+    .dock-wrap.mode-edge.is-open .top-bar-cluster.in-dock,
+    .dock-wrap.mode-edge:focus-within .top-bar-cluster.in-dock {
       transform: translateX(0);
       opacity: 1;
+      pointer-events: auto;
     }
     .dock-wrap.mode-topbar {
       right: 18px !important;
-      top: 34px !important;
+      top: 48px !important;
       bottom: auto !important;
       left: auto !important;
       align-items: flex-end !important;
@@ -1696,8 +1749,8 @@ export function getOpticalShadowCss() {
 
     /* 5. v4.0 顶栏快捷入口（命令面板 Alt+K / Git 审查） */
     .top-quick-pill {
-      height: 22px;
-      padding: 0 8px;
+      height: 24px;
+      padding: 0 9px;
       border-radius: 999px;
       border: 1px solid var(--d-border);
       background: var(--d-pill-bg);
@@ -1709,6 +1762,9 @@ export function getOpticalShadowCss() {
       gap: 4px;
       font-size: 10.5px;
       font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
       pointer-events: auto;
       -webkit-app-region: no-drag;
       app-region: no-drag;

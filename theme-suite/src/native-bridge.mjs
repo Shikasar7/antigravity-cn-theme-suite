@@ -54,6 +54,24 @@ const MIME_BY_EXT = {
 };
 
 /**
+ * 严格校验并规范化外部 HTTP/HTTPS 链接，防止非白名单协议或控制字符注入。
+ */
+export function normalizeExternalUrl(input) {
+  if (typeof input !== 'string') return null;
+  const raw = input.trim();
+  if (!raw || raw.length > 4096) return null;
+  if (/[\u0000-\u001f\u007f]/.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    return parsed.href;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
  * 将 file:/// URI 或普通 Windows/POSIX 路径安全解析为规范的本地文件系统绝对路径。
  */
 export function normalizeLocalPath(input) {
@@ -388,6 +406,23 @@ export async function handleNativeBridgeAction(payload, context = {}) {
     });
     child.unref();
     return { ok: true, path: resolved };
+  }
+
+  if (action === 'open-url') {
+    const safeUrl = normalizeExternalUrl(payload.url || payload.path);
+    if (!safeUrl) {
+      return { ok: false, error: '链接无效或协议不受支持（仅支持 http/https）' };
+    }
+    const spawnFn = typeof context.spawnImpl === 'function' ? context.spawnImpl : spawn;
+    const cmd = process.platform === 'win32'
+      ? 'explorer.exe'
+      : (process.platform === 'darwin' ? 'open' : 'xdg-open');
+    const child = spawnFn(cmd, [safeUrl], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    if (child && typeof child.unref === 'function') child.unref();
+    return { ok: true, url: safeUrl };
   }
 
   if (action === 'read-html') {

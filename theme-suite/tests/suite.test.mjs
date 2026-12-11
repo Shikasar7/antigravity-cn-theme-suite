@@ -27,6 +27,7 @@ import {
 } from '../src/boss-key.mjs';
 import {
   normalizeLocalPath,
+  normalizeExternalUrl,
   bundleLocalHtmlForPreview,
   openExplorerInForeground,
   handleNativeBridgeAction,
@@ -1664,4 +1665,71 @@ test('v4.0.1 深度体检修复：侧边栏无溢出 Flex 规则、会话树防�
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('顶栏 HUD 三模式防遮挡对齐与全按钮独立开关回归检查', () => {
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'storm-glass' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /"hudPlacement":"topbar"/);
+  assert.match(runtimeSrc, /function syncTopBarLayout\(/);
+  assert.match(runtimeSrc, /function scheduleTopBarLayoutSync\(/);
+  assert.match(runtimeSrc, /function getEffectiveHudPlacement\(/);
+  assert.match(runtimeSrc, /function placeClusterBelowTopbar\(/);
+  assert.match(runtimeSrc, /function ensureTopBarPaneObserver\(/);
+  assert.match(runtimeSrc, /topbar-overflow-below/);
+  assert.match(runtimeSrc, /data-hud-placement/);
+  assert.match(runtimeSrc, /toggle-top-cmd/);
+  assert.match(runtimeSrc, /toggle-top-git/);
+  assert.match(runtimeSrc, /toggle-top-quota/);
+  assert.match(runtimeSrc, /toggle-composer-widgets/);
+  assert.match(runtimeSrc, /setButtonVisibility\(/);
+  assert.match(runtimeSrc, /\.top-bar-cluster\.in-dock/);
+  assert.match(runtimeSrc, /\.top-bar-cluster\.is-below-topbar/);
+  assert.match(runtimeSrc, /\.top-bar-cluster\.is-tight/);
+  assert.match(runtimeSrc, /pane-titlebar-toolbar/);
+  assert.match(runtimeSrc, /window-control-close/);
+  assert.match(runtimeSrc, /\.top-bar-cluster\.is-compact\s+\.top-quota-muted/);
+  assert.match(runtimeSrc, /\.top-bar-cluster\s*\{[\s\S]*?top:\s*13px;[\s\S]*?right:\s*206px;/);
+  assert.match(runtimeSrc, /\.dock-wrap\.mode-topbar\s*\{[\s\S]*?top:\s*48px\s*!important;/);
+});
+
+test('外部链接右键菜单与本地桥接 open-url 白名单校验', async () => {
+  // 1. 严格协议白名单校验（允许 http/https，拦截非白名单协议与控制字符）
+  assert.equal(normalizeExternalUrl('https://github.com/larpcity/larp'), 'https://github.com/larpcity/larp');
+  assert.equal(normalizeExternalUrl('http://localhost:3000/test?a=1&b=2#top'), 'http://localhost:3000/test?a=1&b=2#top');
+  assert.equal(normalizeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeExternalUrl('file:///C:/Windows/System32/calc.exe'), null);
+  assert.equal(normalizeExternalUrl('cmd://foo'), null);
+  assert.equal(normalizeExternalUrl('https://example.com/\nwhoami'), null);
+  assert.equal(normalizeExternalUrl(''), null);
+
+  // 2. open-url 桥接动作（mock spawn 防止测试弹出真实浏览器）
+  const calls = [];
+  const mockSpawn = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts });
+    return { unref() {} };
+  };
+  const okRes = await handleNativeBridgeAction(
+    { action: 'open-url', url: 'https://github.com/larpcity/larp?tab=readme&v=1' },
+    { spawnImpl: mockSpawn },
+  );
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.url, 'https://github.com/larpcity/larp?tab=readme&v=1');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, ['https://github.com/larpcity/larp?tab=readme&v=1']);
+
+  const badRes = await handleNativeBridgeAction(
+    { action: 'open-url', url: 'javascript:alert(1)' },
+    { spawnImpl: mockSpawn },
+  );
+  assert.equal(badRes.ok, false);
+  assert.equal(calls.length, 1);
+
+  // 3. 运行时脚本包含外部链接识别与右键“在默认浏览器中打开”菜单项
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'storm-glass' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /function findExternalLinkInfo\(/);
+  assert.match(runtimeSrc, /在默认浏览器中打开/);
+  assert.match(runtimeSrc, /复制链接地址/);
+  assert.match(runtimeSrc, /callNativeBridge\('open-url'/);
 });

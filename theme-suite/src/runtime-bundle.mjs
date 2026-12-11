@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.1
  *
  * 完整功能矩阵：
  * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
@@ -42,6 +42,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       ? initialConfig.defaultOptical
       : 'immersive',
     showVial: initialConfig.defaultShowVial !== false,
+    showTopCmd: initialConfig.defaultShowTopCmd !== false,
+    showTopGit: initialConfig.defaultShowTopGit !== false,
+    showTopQuota: initialConfig.defaultShowTopQuota !== false,
+    showComposerWidgets: initialConfig.defaultShowComposerWidgets !== false,
     codeFold: initialConfig.defaultCodeFold !== false,
     showTimeline: initialConfig.defaultShowTimeline !== false,
     autoFollowSystem: Boolean(initialConfig.defaultAutoFollowSystem),
@@ -85,6 +89,9 @@ export function buildRuntimeScript(initialConfig = {}) {
     dockMode: ['floating', 'edge', 'topbar'].includes(initialConfig.dockMode)
       ? initialConfig.dockMode
       : 'floating',
+    hudPlacement: ['topbar', 'below-topbar', 'dock'].includes(initialConfig.hudPlacement)
+      ? initialConfig.hudPlacement
+      : 'topbar',
     bossKeyEnabled: initialConfig.bossKeyEnabled !== false,
     closeToHide: initialConfig.closeToHide !== false,
     bossKey: typeof initialConfig.bossKey === 'string' && initialConfig.bossKey.trim()
@@ -496,6 +503,10 @@ export function buildRuntimeScript(initialConfig = {}) {
           htmlPreview: typeof parsed.htmlPreview === 'boolean' ? parsed.htmlPreview : PAYLOAD.defaults.htmlPreview,
           optical: ['off', 'soft', 'immersive'].includes(parsed.optical) ? parsed.optical : PAYLOAD.defaults.optical,
           showVial: typeof parsed.showVial === 'boolean' ? parsed.showVial : PAYLOAD.defaults.showVial,
+          showTopCmd: typeof parsed.showTopCmd === 'boolean' ? parsed.showTopCmd : PAYLOAD.defaults.showTopCmd,
+          showTopGit: typeof parsed.showTopGit === 'boolean' ? parsed.showTopGit : PAYLOAD.defaults.showTopGit,
+          showTopQuota: typeof parsed.showTopQuota === 'boolean' ? parsed.showTopQuota : PAYLOAD.defaults.showTopQuota,
+          showComposerWidgets: typeof parsed.showComposerWidgets === 'boolean' ? parsed.showComposerWidgets : PAYLOAD.defaults.showComposerWidgets,
           codeFold: typeof parsed.codeFold === 'boolean' ? parsed.codeFold : PAYLOAD.defaults.codeFold,
           showTimeline: typeof parsed.showTimeline === 'boolean' ? parsed.showTimeline : PAYLOAD.defaults.showTimeline,
           autoFollowSystem: typeof parsed.autoFollowSystem === 'boolean' ? parsed.autoFollowSystem : PAYLOAD.defaults.autoFollowSystem,
@@ -533,6 +544,9 @@ export function buildRuntimeScript(initialConfig = {}) {
           dockMode: ['floating', 'edge', 'topbar'].includes(parsed.dockMode)
             ? parsed.dockMode
             : PAYLOAD.defaults.dockMode,
+          hudPlacement: ['dock', 'below-topbar', 'topbar'].includes(parsed.hudPlacement)
+            ? parsed.hudPlacement
+            : PAYLOAD.defaults.hudPlacement,
           bossKeyEnabled: typeof parsed.bossKeyEnabled === 'boolean' ? parsed.bossKeyEnabled : PAYLOAD.defaults.bossKeyEnabled,
           closeToHide: typeof parsed.closeToHide === 'boolean' ? parsed.closeToHide : PAYLOAD.defaults.closeToHide,
           bossKey: typeof parsed.bossKey === 'string' && parsed.bossKey.trim() ? parsed.bossKey.trim() : PAYLOAD.defaults.bossKey,
@@ -1584,6 +1598,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     let needsHousekeeping = false;
     let touchedTitleMenu = false;
     let hasAddedElement = false;
+    let touchedChromeLayout = false;
 
     for (const m of mutations) {
       const target = m.target;
@@ -1598,6 +1613,14 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (m.type === 'childList') {
         if (target.nodeType === 1 && target.closest && target.closest('[data-testid="title-menu-bar"]')) {
           touchedTitleMenu = true;
+        }
+        if (
+          !touchedChromeLayout &&
+          target.nodeType === 1 &&
+          target.closest &&
+          !target.closest('[data-testid="autoscroll-viewport"], [data-testid="conversation-view"]')
+        ) {
+          touchedChromeLayout = true;
         }
         for (let i = 0; i < m.addedNodes.length; i++) {
           const n = m.addedNodes[i];
@@ -1678,6 +1701,9 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (hasAddedElement && state.theme !== 'native' && !isReadingLayoutBound()) {
       syncReadingLayout();
     }
+    if (touchedChromeLayout) {
+      scheduleTopBarLayoutSync();
+    }
 
     if (needsHousekeeping && !mutationTimer) {
       mutationTimer = setTimeout(() => {
@@ -1689,7 +1715,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         if (curCid && curCid !== lastConvIdPolled) {
           lastQuickTelRefreshTs = nowTs;
           refreshRemoteTelemetry();
-        } else if (nowTs - lastQuickTelRefreshTs >= 5000 && state.showVial) {
+        } else if (nowTs - lastQuickTelRefreshTs >= 5000 && (state.showVial || state.showTopQuota || state.showComposerWidgets)) {
           // 捕获 /compact 或新一轮对话落盘，节流至 5s 刷新一次（流式结束时有额外 500ms 精确拉取）
           lastQuickTelRefreshTs = nowTs;
           refreshRemoteTelemetry();
@@ -1709,6 +1735,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         tickAttentionState();
         scanOfficialUsagePopover();
         syncSidebarTreeUI();
+        scheduleTopBarLayoutSync();
       }, 300);
     }
   });
@@ -2018,6 +2045,55 @@ export function buildRuntimeScript(initialConfig = {}) {
     return { el: el || node, localPath, name, isHtml };
   }
 
+  function parseExternalHttpUrl(raw) {
+    if (typeof raw !== 'string') return null;
+    const cleaned = raw.trim().replace(/[),.;:!?，。；：！？]+$/, '');
+    if (!cleaned || !/^https?:\\/\\//i.test(cleaned)) return null;
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (!parsed.hostname) return null;
+      // 跳过 Antigravity 自身内部页面路由（如 https://127.0.0.1:<appPort>/c/...）
+      if (window.location && parsed.origin === window.location.origin) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function findExternalLinkInfo(targetEl) {
+    if (!targetEl) return null;
+    const node = targetEl.nodeType === 1 ? targetEl : targetEl.parentElement;
+    if (!node || node.nodeType !== 1) return null;
+    if (node.closest && node.closest('#' + HOST_ID)) return null;
+
+    let el = node.closest('a[href]');
+    let parsed = null;
+    if (el) {
+      parsed = parseExternalHttpUrl(el.getAttribute('href') || '');
+    }
+
+    // 兼容行内 <code> 中单独放置的完整 http/https 链接
+    if (!parsed) {
+      const codeEl = node.closest('code');
+      const txt = codeEl ? (codeEl.textContent || '').trim() : '';
+      if (txt && txt.length <= 2048 && /^https?:\\/\\/\\S+$/i.test(txt)) {
+        parsed = parseExternalHttpUrl(txt);
+        if (parsed) el = codeEl;
+      }
+    }
+
+    if (!parsed) return null;
+    const pathPart = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+    const display = (parsed.host + pathPart).slice(0, 64);
+    return {
+      el: el || node,
+      url: parsed.href,
+      display: display || parsed.href,
+      label: el ? (el.textContent || '').trim() : '',
+    };
+  }
+
   // ---------------- Shadow DOM：极光层 + 涟漪层 + 液位试管 + 悬浮面板 + 右键菜单 + HTML 预览 + 划词翻译 ----------------
   const host = document.createElement('div');
   host.id = HOST_ID;
@@ -2036,7 +2112,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       z-index: 2147483640;
     }
     .dock-wrap.bottom-right { right: 18px; bottom: 18px; align-items: flex-end; }
-    .dock-wrap.top-right { right: 18px; top: 38px; align-items: flex-end; flex-direction: column-reverse; }
+    .dock-wrap.top-right { right: 18px; top: 48px; align-items: flex-end; flex-direction: column-reverse; }
     .dock-wrap.bottom-left { left: 18px; bottom: 18px; align-items: flex-start; }
 
     .trigger-pill {
@@ -2822,6 +2898,279 @@ export function buildRuntimeScript(initialConfig = {}) {
   topBarCluster.appendChild(topThemePill);
   shadow.appendChild(topBarCluster);
 
+  let topBarSyncRaf = 0;
+  let lastTopBarLayoutKey = '';
+  let topBarPaneRo = null;
+  let topBarObservedEl = null;
+
+  function ensureTopBarPaneObserver() {
+    if (typeof ResizeObserver !== 'function') return;
+    const convEl = document.querySelector('[data-testid="conversation-view"]');
+    if (convEl === topBarObservedEl) return;
+    if (topBarPaneRo) {
+      try { topBarPaneRo.disconnect(); } catch (_) {}
+      topBarPaneRo = null;
+    }
+    topBarObservedEl = convEl || null;
+    if (convEl) {
+      topBarPaneRo = new ResizeObserver(() => {
+        scheduleTopBarLayoutSync();
+      });
+      topBarPaneRo.observe(convEl);
+    }
+  }
+
+  function getEffectiveHudPlacement() {
+    const pref = ['topbar', 'below-topbar', 'dock'].includes(state.hudPlacement)
+      ? state.hudPlacement
+      : 'topbar';
+    // 当主题胶囊已收纳到顶栏模式（dock-bar 隐藏）时，保持快捷条独立悬浮以避免入口随 dock-bar 隐藏
+    if (pref === 'dock' && state.dockMode === 'topbar') {
+      return 'topbar';
+    }
+    return pref;
+  }
+
+  function placeClusterBelowTopbar(vw, reasonTag) {
+    topBarCluster.classList.add('is-below-topbar');
+    const convEl =
+      document.querySelector('[data-testid="conversation-view"]') ||
+      document.querySelector('[data-testid="autoscroll-viewport"]');
+    const convRect = convEl ? convEl.getBoundingClientRect() : null;
+    const validConv = Boolean(convRect && convRect.width >= 160 && convRect.height >= 80 && convRect.left < vw);
+    const ovEl = document.querySelector('[data-testid="overview-panel-host-gutter"]');
+    const ovRect = ovEl ? ovEl.getBoundingClientRect() : null;
+    const validOv = Boolean(ovRect && ovRect.width >= 40 && ovRect.height >= 40 && ovRect.top < 140 && ovRect.left > 160);
+    const topPx = validOv
+      ? Math.max(54, Math.round(ovRect.top + 2))
+      : (validConv ? Math.max(52, Math.round(convRect.top + 10)) : 54);
+    let rightEdge = validConv ? (convRect.right - 18) : (vw - 18);
+    if (validOv && ovRect.left - 12 < rightEdge) {
+      rightEdge = ovRect.left - 12;
+    }
+    const rightPx = Math.max(18, Math.min(Math.round(vw - rightEdge), Math.max(18, vw - 220)));
+    const availPaneW = validConv ? (rightEdge - convRect.left) : (vw - rightPx);
+    const shouldCompact = availPaneW < 460;
+    const shouldTight = availPaneW < 340;
+    const layoutKey = (reasonTag || 'below') + '|' + topPx + '|' + rightPx + '|' + (shouldCompact ? 1 : 0) + '|' + (shouldTight ? 1 : 0);
+    if (layoutKey !== lastTopBarLayoutKey) {
+      lastTopBarLayoutKey = layoutKey;
+      topBarCluster.style.top = topPx + 'px';
+      topBarCluster.style.right = rightPx + 'px';
+      topBarCluster.classList.toggle('is-compact', shouldCompact);
+      topBarCluster.classList.toggle('is-tight', shouldTight);
+    }
+    return { placement: reasonTag || 'below-topbar', topPx, rightPx, shouldCompact, shouldTight, avoidedOverview: validOv };
+  }
+
+  function syncTopBarLayout() {
+    if (!topBarCluster) return null;
+    const vw = window.innerWidth || 0;
+    if (vw <= 0) return null;
+
+    ensureTopBarPaneObserver();
+    const placement = getEffectiveHudPlacement();
+
+    let hasVisiblePill = false;
+    for (let i = 0; i < topBarCluster.children.length; i++) {
+      if (!topBarCluster.children[i].classList.contains('hidden')) {
+        hasVisiblePill = true;
+        break;
+      }
+    }
+    topBarCluster.style.display = hasVisiblePill ? '' : 'none';
+    if (!hasVisiblePill) return { placement, hidden: true };
+
+    // 模式 1：底部悬浮胶囊栏（与药水瓶、主题胶囊叠放，顶栏彻底清空不挡任何标签页）
+    if (placement === 'dock') {
+      if (topBarCluster.parentNode !== dockWrap) {
+        dockWrap.insertBefore(topBarCluster, dockBar);
+      }
+      topBarCluster.classList.add('in-dock');
+      topBarCluster.classList.remove('is-below-topbar', 'is-compact', 'is-tight');
+      topBarCluster.style.top = '';
+      topBarCluster.style.right = '';
+      lastTopBarLayoutKey = 'dock';
+      return { placement: 'dock' };
+    }
+
+    // 非 dock 模式：确保挂载回 shadow 根节点独立定位
+    if (topBarCluster.parentNode !== shadow) {
+      shadow.appendChild(topBarCluster);
+    }
+    topBarCluster.classList.remove('in-dock');
+
+    // 模式 2：顶栏下方独立一排（悬浮在主对话区右上角内侧，自动避让总览浮卡与分屏标签栏）
+    if (placement === 'below-topbar') {
+      return placeClusterBelowTopbar(vw, 'below-topbar');
+    }
+
+    // 模式 3（默认）：顶栏同行（锚定主对话区 pane-titlebar-toolbar 左侧，不闯入右侧标签栏；空间极窄时自动紧凑或退避至顶栏下方防重叠）
+    topBarCluster.classList.remove('is-below-topbar');
+    const TOP_MAX_Y = 56;
+    const RIGHT_EDGE_TOL = 28;
+    const CLUSTER_GAP_TOL = 28;
+    const GAP_PX = 10;
+
+    let frontierLeft = vw;
+    let anchorScopeLeft = 0;
+    const verticalAnchorCenters = [];
+
+    const isVisibleTopRect = (r) =>
+      Boolean(r) &&
+      r.width >= 4 &&
+      r.height >= 10 &&
+      r.top >= -2 &&
+      r.bottom <= TOP_MAX_Y &&
+      r.right > 0 &&
+      r.left < vw + 2;
+
+    const paneToolbar = document.querySelector('[data-testid="pane-titlebar-toolbar"]');
+    const paneTbRect = paneToolbar ? paneToolbar.getBoundingClientRect() : null;
+    if (paneTbRect && isVisibleTopRect(paneTbRect)) {
+      frontierLeft = paneTbRect.left;
+      if (paneTbRect.height >= 20 && paneTbRect.height <= 36) {
+        verticalAnchorCenters.push(paneTbRect.top + paneTbRect.height / 2);
+      }
+      const tbParentRect = paneToolbar.parentElement ? paneToolbar.parentElement.getBoundingClientRect() : null;
+      if (tbParentRect && tbParentRect.width > 80) {
+        anchorScopeLeft = tbParentRect.left;
+      }
+    } else {
+      const rightAnchorSelectors = [
+        '[data-testid="window-controls-reserve"]',
+        '[data-testid="custom-window-controls"]',
+      ];
+      for (let i = 0; i < rightAnchorSelectors.length; i++) {
+        const nodes = document.querySelectorAll(rightAnchorSelectors[i]);
+        for (let j = 0; j < nodes.length; j++) {
+          const el = nodes[j];
+          const r = el.getBoundingClientRect();
+          if (!isVisibleTopRect(r)) continue;
+          if (r.right >= vw - RIGHT_EDGE_TOL) {
+            frontierLeft = Math.min(frontierLeft, r.left);
+            if (r.height >= 20 && r.height <= 36) {
+              verticalAnchorCenters.push(r.top + r.height / 2);
+            }
+          }
+        }
+      }
+    }
+
+    const topButtons = [];
+    const btnNodes = document.querySelectorAll(
+      'button, [role="button"], [role="tab"], [data-testid="titlebar-more-actions"], [data-testid="toggle-overview-panel"], [data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"]'
+    );
+    for (let i = 0; i < btnNodes.length; i++) {
+      const el = btnNodes[i];
+      if (el.closest && el.closest('#' + HOST_ID)) continue;
+      const r = el.getBoundingClientRect();
+      if (!isVisibleTopRect(r)) continue;
+      const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (cs && (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0')) continue;
+      topButtons.push({ el, r, absorbed: false });
+    }
+
+    topButtons.sort((a, b) => b.r.right - a.r.right);
+    for (let i = 0; i < topButtons.length; i++) {
+      const item = topButtons[i];
+      const { el, r } = item;
+      if (r.width > 120) continue;
+      if (r.left < anchorScopeLeft) continue;
+      if (r.right <= frontierLeft + 4 && r.right >= frontierLeft - CLUSTER_GAP_TOL) {
+        item.absorbed = true;
+        frontierLeft = Math.min(frontierLeft, r.left);
+        const tid = el.getAttribute ? (el.getAttribute('data-testid') || '') : '';
+        if (tid !== 'window-control-close' && r.height >= 20 && r.height <= 34) {
+          verticalAnchorCenters.push(r.top + r.height / 2);
+        }
+      }
+    }
+
+    if (frontierLeft >= vw - 16) {
+      frontierLeft = vw - 196;
+    }
+
+    let anchorCy = 25;
+    if (verticalAnchorCenters.length > 0) {
+      verticalAnchorCenters.sort((a, b) => a - b);
+      anchorCy = verticalAnchorCenters[Math.floor(verticalAnchorCenters.length / 2)];
+    }
+    const clusterRect = topBarCluster.getBoundingClientRect();
+    const clusterH = (clusterRect && clusterRect.height > 10) ? clusterRect.height : 24;
+    const topPx = Math.max(2, Math.round(anchorCy - clusterH / 2));
+
+    const rawRightPx = Math.round(vw - frontierLeft + GAP_PX);
+    const rightPx = Math.max(116, Math.min(rawRightPx, Math.max(116, vw - 200)));
+
+    let leftObstacleRight = anchorScopeLeft;
+    for (let i = 0; i < topButtons.length; i++) {
+      const item = topButtons[i];
+      if (!item.absorbed && item.r.left >= anchorScopeLeft - 4 && item.r.right < frontierLeft) {
+        if (item.r.right > leftObstacleRight) leftObstacleRight = item.r.right;
+      }
+    }
+    const crumbs = document.querySelectorAll('[data-testid="breadcrumb-segment"]');
+    for (let i = 0; i < crumbs.length; i++) {
+      const r = crumbs[i].getBoundingClientRect();
+      if (isVisibleTopRect(r) && r.left >= anchorScopeLeft - 4 && r.right < frontierLeft) {
+        if (r.right > leftObstacleRight) leftObstacleRight = r.right;
+      }
+    }
+
+    const availW = (vw - rightPx) - (leftObstacleRight + 12);
+    const visCount =
+      (!topCmdPill.classList.contains('hidden') ? 1 : 0) +
+      (!topGitPill.classList.contains('hidden') ? 1 : 0) +
+      (!topQuotaPill.classList.contains('hidden') ? 1 : 0) +
+      (!topThemePill.classList.contains('hidden') ? 1 : 0);
+    const fullEstW =
+      (!topCmdPill.classList.contains('hidden') ? 92 : 0) +
+      (!topGitPill.classList.contains('hidden') ? 54 : 0) +
+      (!topQuotaPill.classList.contains('hidden') ? 164 : 0) +
+      (!topThemePill.classList.contains('hidden') ? 104 : 0) +
+      Math.max(0, visCount - 1) * 6;
+    const compactEstW =
+      (!topCmdPill.classList.contains('hidden') ? 56 : 0) +
+      (!topGitPill.classList.contains('hidden') ? 52 : 0) +
+      (!topQuotaPill.classList.contains('hidden') ? 102 : 0) +
+      (!topThemePill.classList.contains('hidden') ? 76 : 0) +
+      Math.max(0, visCount - 1) * 6;
+    const tightEstW =
+      (!topCmdPill.classList.contains('hidden') ? 50 : 0) +
+      (!topGitPill.classList.contains('hidden') ? 46 : 0) +
+      (!topQuotaPill.classList.contains('hidden') ? 66 : 0) +
+      (!topThemePill.classList.contains('hidden') ? 68 : 0) +
+      Math.max(0, visCount - 1) * 4;
+
+    // 当主对话顶栏被压得极窄、即使超紧凑也放不下时，自动退避到顶栏下方行，杜绝与面包屑重叠
+    if (availW < tightEstW) {
+      return placeClusterBelowTopbar(vw, 'topbar-overflow-below');
+    }
+
+    const shouldCompact = availW < fullEstW;
+    const shouldTight = availW < compactEstW;
+
+    const layoutKey = 'topbar|' + topPx + '|' + rightPx + '|' + (shouldCompact ? 1 : 0) + '|' + (shouldTight ? 1 : 0);
+    if (layoutKey !== lastTopBarLayoutKey) {
+      lastTopBarLayoutKey = layoutKey;
+      topBarCluster.style.top = topPx + 'px';
+      topBarCluster.style.right = rightPx + 'px';
+      topBarCluster.classList.toggle('is-compact', shouldCompact);
+      topBarCluster.classList.toggle('is-tight', shouldTight);
+    }
+
+    return { placement: 'topbar', topPx, rightPx, anchorCy, frontierLeft, shouldCompact, shouldTight };
+  }
+
+  function scheduleTopBarLayoutSync() {
+    if (topBarSyncRaf) return;
+    topBarSyncRaf = requestAnimationFrame(() => {
+      topBarSyncRaf = 0;
+      syncTopBarLayout();
+    });
+  }
+
   const promptRail = document.createElement('div');
   promptRail.className = 'prompt-rail';
   promptRail.setAttribute('aria-label', '对话节点快速跳转');
@@ -3350,9 +3699,10 @@ export function buildRuntimeScript(initialConfig = {}) {
   function onVisibilityChange() {
     updateOpticalLayerState();
     if (document.visibilityState === 'visible') {
-      if (state.showVial) refreshRemoteTelemetry(true);
+      if (state.showVial || state.showTopQuota || state.showComposerWidgets) refreshRemoteTelemetry(true);
       if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') refreshSessionTree(false);
       if (state.theme !== 'native' && !isReadingLayoutBound()) syncReadingLayout();
+      scheduleTopBarLayoutSync();
       onWindowFocusAttention();
     } else {
       tickAttentionState();
@@ -3594,10 +3944,27 @@ export function buildRuntimeScript(initialConfig = {}) {
         '<button type="button" class="ctx-item" data-ctx="copy-path">' + uiIcon('copy', 14) + '<span>复制完整路径</span></button>',
         '<button type="button" class="ctx-item" data-ctx="copy-name">' + uiIcon('file', 14) + '<span>复制文件名</span></button>'
       );
+    } else if (ctxData.kind === 'link') {
+      const l = ctxData.linkInfo;
+      headText = l.display || l.url;
+      headTitle = l.url;
+      items.push(
+        '<button type="button" class="ctx-item primary" data-ctx="open-url">' + uiIcon('external', 14) + '<span>在默认浏览器中打开</span></button>',
+        '<button type="button" class="ctx-item" data-ctx="copy-url">' + uiIcon('copy', 14) + '<span>复制链接地址</span></button>'
+      );
+      if (ctxData.selectedText) {
+        items.push('<button type="button" class="ctx-item" data-ctx="copy-selection">' + uiIcon('copy', 14) + '<span>复制选中内容</span></button>');
+      }
+      if (ctxData.blockText) {
+        items.push('<button type="button" class="ctx-item" data-ctx="copy-block">' + uiIcon('file', 14) + '<span>复制当前段落/消息</span></button>');
+      }
     } else if (ctxData.kind === 'selection') {
       headText = '已选 ' + ctxData.selectedText.length + ' 字';
       headTitle = ctxData.selectedText.slice(0, 120);
       items.push('<button type="button" class="ctx-item primary" data-ctx="copy-selection">' + uiIcon('copy', 14) + '<span>复制 (Ctrl+C)</span></button>');
+      if (ctxData.selectedUrl) {
+        items.push('<button type="button" class="ctx-item primary" data-ctx="open-selected-url">' + uiIcon('external', 14) + '<span>在默认浏览器中打开</span></button>');
+      }
       if (ctxData.selectedPath) {
         items.push('<button type="button" class="ctx-item primary" data-ctx="reveal-selected">' + uiIcon('folder', 14) + '<span>打开所选路径目录</span></button>');
       }
@@ -3666,6 +4033,17 @@ export function buildRuntimeScript(initialConfig = {}) {
     } else if (act === 'open-external' && ctx.fileInfo) {
       const r = await callNativeBridge('open-external', ctx.fileInfo.localPath);
       showToast(r && r.ok ? '已调用系统默认程序打开' : ((r && r.error) || '打开失败'));
+    } else if ((act === 'open-url' && ctx.linkInfo) || (act === 'open-selected-url' && ctx.selectedUrl)) {
+      const targetUrl = act === 'open-url' ? ctx.linkInfo.url : ctx.selectedUrl;
+      if (hasNativeBridge()) {
+        const r = await callNativeBridge('open-url', { url: targetUrl });
+        showToast(r && r.ok ? '已在默认浏览器中打开' : ((r && r.error) || '打开默认浏览器失败'));
+      } else {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        showToast('已请求打开链接');
+      }
+    } else if (act === 'copy-url' && ctx.linkInfo) {
+      copyPlainText(ctx.linkInfo.url, '已复制链接地址');
     } else if (act === 'copy-path' && ctx.fileInfo) {
       copyPlainText(ctx.fileInfo.localPath, '已复制完整路径');
     } else if (act === 'copy-name' && ctx.fileInfo) {
@@ -3751,11 +4129,26 @@ export function buildRuntimeScript(initialConfig = {}) {
       return;
     }
 
-    // 2. 会话区划选文本：提供复制 / 打开所选路径目录 / 译为中文
+    // 1.5 识别外部 http/https 链接（支持在系统默认浏览器中打开与复制链接地址）
+    const linkInfo = findExternalLinkInfo(targetEl);
+    if (linkInfo) {
+      const blockEl = targetEl.closest('pre, .agy-user-bubble, [data-testid="user-message-bubble"], p, li, blockquote, article, [data-testid*="message"]');
+      const blockText = blockEl ? (blockEl.innerText || '').trim().slice(0, 12000) : '';
+      if (showCtxMenu({ kind: 'link', linkInfo, selectedText, blockText, clientX: e.clientX, clientY: e.clientY }, e.clientX, e.clientY)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+
+    // 2. 会话区划选文本：提供复制 / 默认浏览器打开链接 / 打开所选路径目录 / 译为中文
     if (selectedText) {
       const mPath = selectedText.match(/([A-Za-z]:[\\\\/][^\\s"'<>|*?]+(?:[\\\\/][^\\s"'<>|*?]+)*)/);
       const selectedPath = mPath ? decodeFileUriToPath(mPath[1]) : null;
-      if (showCtxMenu({ kind: 'selection', selectedText, selectedPath, clientX: e.clientX, clientY: e.clientY }, e.clientX, e.clientY)) {
+      const mUrl = selectedText.match(/https?:\\/\\/[^\\s"'<>)\\]]+/i);
+      const parsedSelUrl = mUrl ? parseExternalHttpUrl(mUrl[0]) : null;
+      const selectedUrl = parsedSelUrl ? parsedSelUrl.href : null;
+      if (showCtxMenu({ kind: 'selection', selectedText, selectedPath, selectedUrl, clientX: e.clientX, clientY: e.clientY }, e.clientX, e.clientY)) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -3892,7 +4285,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   function syncComposerInlineWidgets() {
-    if (!state.showVial || state.theme === 'native') {
+    if (!state.showComposerWidgets || state.theme === 'native') {
       cleanupComposerInlineWidgets();
       return;
     }
@@ -7501,12 +7894,18 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   function renderVial() {
-    vialBtn.classList.toggle('hidden', !state.showVial);
-    topQuotaPill.classList.toggle('hidden', !state.showVial || state.theme === 'native');
-    topCmdPill.classList.toggle('hidden', state.theme === 'native');
-    topGitPill.classList.toggle('hidden', state.theme === 'native');
-    vialCard.className = 'vial-card' + (vialCardOpen && state.showVial ? ' open' : '');
-    if (!state.showVial) return;
+    const showVialBtn = Boolean(state.showVial);
+    const showQuotaBtn = Boolean(state.showTopQuota && state.theme !== 'native');
+    const showCmdBtn = Boolean(state.showTopCmd && state.theme !== 'native');
+    const showGitBtn = Boolean(state.showTopGit && state.theme !== 'native');
+    const canShowCard = showVialBtn || showQuotaBtn;
+
+    vialBtn.classList.toggle('hidden', !showVialBtn);
+    topQuotaPill.classList.toggle('hidden', !showQuotaBtn);
+    topCmdPill.classList.toggle('hidden', !showCmdBtn);
+    topGitPill.classList.toggle('hidden', !showGitBtn);
+    vialCard.className = 'vial-card' + (vialCardOpen ? ' open' : '');
+    if (!showVialBtn && !showQuotaBtn && !vialCardOpen) return;
 
     const active = PAYLOAD.themes[state.theme];
     const isLight = Boolean(active && active.mode === 'light');
@@ -7525,31 +7924,35 @@ export function buildRuntimeScript(initialConfig = {}) {
       liquidDeep = '#D97706';
     }
 
-    const yLevel = Math.round(22 - (pct / 100) * 18);
-    const vialBtnSig = yLevel + '|' + pctRound + '|' + liquidColor + '|' + liquidDeep;
-    if (vialBtnSig !== lastVialBtnSig) {
-      lastVialBtnSig = vialBtnSig;
-      const mini = ensureMiniVialBtnDom();
-      mini.levelG.style.transform = 'translate3d(0,' + (yLevel - 2) + 'px,0)';
-      mini.waveBack.setAttribute('fill', liquidDeep);
-      mini.waveFront.setAttribute('fill', liquidColor);
-      mini.pctTxt.textContent = pctRound + '%';
+    if (showVialBtn) {
+      const yLevel = Math.round(22 - (pct / 100) * 18);
+      const vialBtnSig = yLevel + '|' + pctRound + '|' + liquidColor + '|' + liquidDeep;
+      if (vialBtnSig !== lastVialBtnSig) {
+        lastVialBtnSig = vialBtnSig;
+        const mini = ensureMiniVialBtnDom();
+        mini.levelG.style.transform = 'translate3d(0,' + (yLevel - 2) + 'px,0)';
+        mini.waveBack.setAttribute('fill', liquidDeep);
+        mini.waveFront.setAttribute('fill', liquidColor);
+        mini.pctTxt.textContent = pctRound + '%';
+      }
     }
 
-    // 顶栏右上角常驻 5h 额度 & 缓存命中迷你胶囊（已接入 F7 官方被动 DOM 校准 + 7d 瓶颈池）
-    const calQuota = getCalibratedQuotaView(telemetry);
-    const primaryPool = calQuota.primaryPool;
-    const weeklyInfo = calQuota.weekly;
-    const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
-    const syncHint = calQuota.calibrated ? (' · 官方已对齐(' + formatShortTime(new Date(calQuota.syncedAtMs).toISOString()) + ')') : ' · 划过官方用量可自动对齐';
-    topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + '（Alt+Shift+Q 展开详情）';
-    const topPillSig = (primaryPool.id || '') + '|' + primaryPool.remainingPct + '|' + topCacheStr;
-    if (topPillSig !== lastTopPillSig) {
-      lastTopPillSig = topPillSig;
-      topQuotaPill.innerHTML =
-        '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
-        '<span>5h ' + primaryPool.remainingPct + '%</span>' +
-        '<span class="top-quota-muted">· ' + topCacheStr + '</span>';
+    // 5h 额度 & 缓存命中迷你胶囊（默认位于底部悬浮栏，已接入 F7 官方被动 DOM 校准 + 7d 瓶颈池）
+    if (showQuotaBtn) {
+      const calQuota = getCalibratedQuotaView(telemetry);
+      const primaryPool = calQuota.primaryPool;
+      const weeklyInfo = calQuota.weekly;
+      const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
+      const syncHint = calQuota.calibrated ? (' · 官方已对齐(' + formatShortTime(new Date(calQuota.syncedAtMs).toISOString()) + ')') : ' · 划过官方用量可自动对齐';
+      topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + '（Alt+Shift+Q 展开详情）';
+      const topPillSig = (primaryPool.id || '') + '|' + primaryPool.remainingPct + '|' + topCacheStr;
+      if (topPillSig !== lastTopPillSig) {
+        lastTopPillSig = topPillSig;
+        topQuotaPill.innerHTML =
+          '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
+          '<span>5h ' + primaryPool.remainingPct + '%</span>' +
+          '<span class="top-quota-muted">· ' + topCacheStr + '</span>';
+      }
     }
 
     if (!vialCardOpen) return;
@@ -7833,6 +8236,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       dotsHtml +
       '<span>' + (active ? active.name : '原生') + '</span>' +
       '<span class="top-quota-muted">· ' + (state.langZh ? '中' : 'EN') + '</span>';
+    scheduleTopBarLayoutSync();
 
     const cardsHtml = PAYLOAD.themeOrder.map((id) => {
       const th = PAYLOAD.themes[id];
@@ -7943,6 +8347,16 @@ export function buildRuntimeScript(initialConfig = {}) {
       '<button type="button" class="seg-btn' + (state.dockCorner === cid ? ' active' : '') + '" data-dock-corner="' + cid + '">' + cornerLabels[cid] + '</button>'
     ).join('');
 
+    const hudPlacements = [
+      { id: 'topbar', label: '顶栏同行' },
+      { id: 'below-topbar', label: '顶栏下方' },
+      { id: 'dock', label: '底部胶囊' },
+    ];
+    const hudPlacementBtns = hudPlacements.map((h) =>
+      '<button type="button" class="seg-btn' + (state.hudPlacement === h.id ? ' active' : '') + '" data-hud-placement="' + h.id + '">' + h.label + '</button>'
+    ).join('');
+    const hudPlacementLabelMap = { topbar: '顶栏同行', 'below-topbar': '顶栏下方', dock: '底部胶囊' };
+
     const optLabelMap = { off: '关闭', soft: '柔光', immersive: '沉浸' };
     const dockModeLabelMap = { floating: '常规', edge: '贴边', topbar: '顶栏' };
     const visualSummary = (optLabelMap[state.optical] || state.optical) + ' · ' + ((PAYLOAD.radii[state.radius] && PAYLOAD.radii[state.radius].label) || '优雅');
@@ -7955,9 +8369,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       '<button type="button" class="seg-btn' + (state.contentAlign === a.id ? ' active' : '') + '" data-content-align="' + a.id + '">' + a.label + '</button>'
     ).join('');
     const safeCustomFontAttr = String(state.customFont || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const dockSummary = state.dockMode === 'topbar'
+    const dockSummary = (state.dockMode === 'topbar'
       ? '已收纳至顶栏'
-      : ((dockModeLabelMap[state.dockMode] || '常规') + ' · ' + (cornerLabels[state.dockCorner] || '右下角'));
+      : ((dockModeLabelMap[state.dockMode] || '常规') + ' · ' + (cornerLabels[state.dockCorner] || '右下角'))) +
+      ' · ' + (hudPlacementLabelMap[state.hudPlacement] || '顶栏同行');
     const chevronSvg = '<svg class="acc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
 
     const bridgeStatus = hasNativeBridge() ? '本地桥接已就绪（右键目录 / HTML 渲染 / 划词译）' : '仅样式模式（请用守护进程开启桥接）';
@@ -7974,7 +8389,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.1.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.1.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -8065,11 +8480,15 @@ export function buildRuntimeScript(initialConfig = {}) {
             '</div>' +
           '</div>' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>画布小组件</span><span>点击即切</span></div>' +
+            '<div class="group-title"><span>画布按钮与小组件</span><span>均可独立开关</span></div>' +
             '<div class="chip-row">' +
-              '<button type="button" class="chip-toggle' + (state.showVial ? ' on' : '') + '" data-action="toggle-vial"><span class="chip-l"><span class="chip-ico">' + uiIcon('gauge', 13) + '</span><span>全息遥测条</span></span><span class="chip-dot"></span></button>' +
-              '<button type="button" class="chip-toggle' + (state.codeFold ? ' on' : '') + '" data-action="toggle-fold"><span class="chip-l"><span class="chip-ico">' + uiIcon('codeFold', 13) + '</span><span>长代码折叠</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.showTopCmd ? ' on' : '') + '" data-action="toggle-top-cmd"><span class="chip-l"><span class="chip-ico">' + uiIcon('search', 13) + '</span><span>命令按钮</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.showTopGit ? ' on' : '') + '" data-action="toggle-top-git"><span class="chip-l"><span class="chip-ico">' + uiIcon('gitBranch', 13) + '</span><span>Git 按钮</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.showTopQuota ? ' on' : '') + '" data-action="toggle-top-quota"><span class="chip-l"><span class="chip-ico">' + uiIcon('gauge', 13) + '</span><span>5h 额度胶囊</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.showVial ? ' on' : '') + '" data-action="toggle-vial"><span class="chip-l"><span class="chip-ico">' + uiIcon('layers', 13) + '</span><span>液位药水瓶</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.showComposerWidgets ? ' on' : '') + '" data-action="toggle-composer-widgets"><span class="chip-l"><span class="chip-ico">' + uiIcon('sparkles', 13) + '</span><span>输入框内嵌条</span></span><span class="chip-dot"></span></button>' +
               '<button type="button" class="chip-toggle' + (state.showTimeline ? ' on' : '') + '" data-action="toggle-timeline"><span class="chip-l"><span class="chip-ico">' + uiIcon('timeline', 13) + '</span><span>节点刻度轨</span></span><span class="chip-dot"></span></button>' +
+              '<button type="button" class="chip-toggle' + (state.codeFold ? ' on' : '') + '" data-action="toggle-fold"><span class="chip-l"><span class="chip-ico">' + uiIcon('codeFold', 13) + '</span><span>长代码折叠</span></span><span class="chip-dot"></span></button>' +
               '<button type="button" class="chip-toggle' + (state.autoFollowSystem ? ' on' : '') + '" data-action="toggle-auto"><span class="chip-l"><span class="chip-ico">' + uiIcon('contrast', 13) + '</span><span>自动昼夜</span></span><span class="chip-dot"></span></button>' +
             '</div>' +
           '</div>' +
@@ -8079,6 +8498,7 @@ export function buildRuntimeScript(initialConfig = {}) {
               '<span class="acc-head-r"><span class="acc-summary">' + dockSummary + '</span>' + chevronSvg + '</span>' +
             '</button>' +
             '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
+              '<div class="row"><span class="row-label">快捷条位置</span><div class="seg">' + hudPlacementBtns + '</div></div>' +
               '<div class="row"><span class="row-label">停靠模式</span><div class="seg">' + dockModeBtns + '</div></div>' +
               '<div class="row" style="' + (state.dockMode === 'topbar' ? 'opacity:0.48;' : '') + '"><span class="row-label">悬浮角落</span><div class="seg">' + cornerBtns + '</div></div>' +
             '</div></div></div>' +
@@ -8088,7 +8508,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.1.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.1.1</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -8180,7 +8600,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.1</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -8227,7 +8647,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.1')));
       }
     });
   }
@@ -8254,7 +8674,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.1</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -8276,6 +8696,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     enhanceLongCodeBlocks();
     computeTelemetry();
     renderDock();
+    syncTopBarLayout();
     syncPromptTimeline();
     if (toastMsg) showToast(toastMsg);
   }
@@ -8350,6 +8771,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     const contentAlignId = btn.getAttribute('data-content-align');
     const dockModeId = btn.getAttribute('data-dock-mode');
     const dockCornerId = btn.getAttribute('data-dock-corner');
+    const hudPlacementId = btn.getAttribute('data-hud-placement');
     const attMinSecAttr = btn.getAttribute('data-att-min-sec');
     const action = btn.getAttribute('data-action');
 
@@ -8405,6 +8827,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (state.dockMode === 'topbar') state.dockMode = 'floating';
       const cornerNames = { 'bottom-right': '右下角', 'top-right': '右上角', 'bottom-left': '左下角' };
       syncAndRender('停靠角落 · ' + (cornerNames[dockCornerId] || dockCornerId));
+    } else if (hudPlacementId) {
+      state.hudPlacement = hudPlacementId;
+      const hudNames = { dock: '底部悬浮胶囊栏', 'below-topbar': '顶栏下方独立行', topbar: '顶栏同行' };
+      syncAndRender('快捷条位置 · ' + (hudNames[hudPlacementId] || hudPlacementId));
     } else if (action === 'open-cmdp') {
       openCommandPalette('commands', '');
     } else if (action === 'open-git') {
@@ -8456,10 +8882,22 @@ export function buildRuntimeScript(initialConfig = {}) {
     } else if (action === 'toggle-html') {
       state.htmlPreview = !state.htmlPreview;
       syncAndRender(state.htmlPreview ? '已开启 HTML 内置实时渲染' : '已关闭 HTML 自动渲染');
+    } else if (action === 'toggle-top-cmd') {
+      state.showTopCmd = !state.showTopCmd;
+      syncAndRender(state.showTopCmd ? '已显示命令快捷按钮' : '已隐藏命令按钮（仍可按 Alt+K 呼出）');
+    } else if (action === 'toggle-top-git') {
+      state.showTopGit = !state.showTopGit;
+      syncAndRender(state.showTopGit ? '已显示 Git 快捷按钮' : '已隐藏 Git 按钮（面板内仍可打开）');
+    } else if (action === 'toggle-top-quota') {
+      state.showTopQuota = !state.showTopQuota;
+      syncAndRender(state.showTopQuota ? '已显示 5h 额度胶囊' : '已隐藏 5h 额度胶囊（Alt+Shift+Q 仍可查看）');
+    } else if (action === 'toggle-composer-widgets') {
+      state.showComposerWidgets = !state.showComposerWidgets;
+      syncAndRender(state.showComposerWidgets ? '已显示输入框推理强度与遥测微条' : '已隐藏输入框内嵌微条');
     } else if (action === 'toggle-vial') {
       state.showVial = !state.showVial;
-      if (!state.showVial) vialCardOpen = false;
-      syncAndRender(state.showVial ? '已显示上下文液位试管' : '已隐藏上下文液位试管');
+      if (!state.showVial && !state.showTopQuota) vialCardOpen = false;
+      syncAndRender(state.showVial ? '已显示上下文液位药水瓶' : '已隐藏上下文液位药水瓶');
     } else if (action === 'toggle-fold') {
       state.codeFold = !state.codeFold;
       syncAndRender(state.codeFold ? '已开启长代码块一键折叠' : '已关闭代码块折叠');
@@ -8749,13 +9187,14 @@ export function buildRuntimeScript(initialConfig = {}) {
     enhanceLongCodeBlocks();
     computeTelemetry();
     renderDock();
+    syncTopBarLayout();
     syncPromptTimeline();
     streeLastConvId = extractConversationId();
     syncSidebarTreeUI();
     refreshRemoteTelemetry();
     telemetryPollTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        if (state.showVial) refreshRemoteTelemetry();
+        if (state.showVial || state.showTopQuota || state.showComposerWidgets) refreshRemoteTelemetry();
         if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') {
           refreshSessionTree(false);
         }
@@ -8784,6 +9223,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     window.addEventListener('storage', onStorage);
     window.addEventListener('resize', onChatScroll, { passive: true });
     window.addEventListener('resize', syncReadingLayout, { passive: true });
+    window.addEventListener('resize', scheduleTopBarLayoutSync, { passive: true });
     if (darkMql && darkMql.addEventListener) {
       darkMql.addEventListener('change', onSystemSchemeChange);
     }
@@ -8796,7 +9236,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.1.0',
+    version: '4.1.1',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -8912,6 +9352,27 @@ export function buildRuntimeScript(initialConfig = {}) {
       renderDock();
       return panelOpen;
     },
+    setHudPlacement(mode) {
+      if (!['dock', 'below-topbar', 'topbar'].includes(mode)) throw new Error('未知快捷条位置: ' + mode);
+      state.hudPlacement = mode;
+      const hudNames = { dock: '底部悬浮胶囊栏', 'below-topbar': '顶栏下方独立行', topbar: '顶栏同行' };
+      syncAndRender('快捷条位置 · ' + hudNames[mode]);
+      syncTopBarLayout();
+      return this.getState();
+    },
+    setButtonVisibility(opts = {}) {
+      if (typeof opts.showTopCmd === 'boolean') state.showTopCmd = opts.showTopCmd;
+      if (typeof opts.showTopGit === 'boolean') state.showTopGit = opts.showTopGit;
+      if (typeof opts.showTopQuota === 'boolean') state.showTopQuota = opts.showTopQuota;
+      if (typeof opts.showVial === 'boolean') state.showVial = opts.showVial;
+      if (typeof opts.showComposerWidgets === 'boolean') state.showComposerWidgets = opts.showComposerWidgets;
+      if (typeof opts.showTimeline === 'boolean') state.showTimeline = opts.showTimeline;
+      if (!state.showVial && !state.showTopQuota) vialCardOpen = false;
+      syncAndRender();
+      syncTopBarLayout();
+      return this.getState();
+    },
+    syncTopBarLayout,
     inspectCssVars,
     destroy(opts = {}) {
       observer.disconnect();
@@ -8935,6 +9396,12 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (glowIdleTimer) clearTimeout(glowIdleTimer);
       if (edgeCloseTimer) clearTimeout(edgeCloseTimer);
       if (glowRaf) cancelAnimationFrame(glowRaf);
+      if (topBarSyncRaf) cancelAnimationFrame(topBarSyncRaf);
+      if (topBarPaneRo) {
+        try { topBarPaneRo.disconnect(); } catch (_) {}
+        topBarPaneRo = null;
+      }
+      topBarObservedEl = null;
       unbindChatScroll();
       document.removeEventListener('pointerdown', onDocPointerDown, true);
       document.removeEventListener('pointermove', onPointerMove);
@@ -8953,6 +9420,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       if (customFontTimer) clearTimeout(customFontTimer);
       window.removeEventListener('resize', onChatScroll);
       window.removeEventListener('resize', syncReadingLayout);
+      window.removeEventListener('resize', scheduleTopBarLayoutSync);
       if (darkMql && darkMql.removeEventListener) {
         darkMql.removeEventListener('change', onSystemSchemeChange);
       }
@@ -8983,7 +9451,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.1.0',
+    version: '4.1.1',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
