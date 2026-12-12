@@ -39,6 +39,7 @@ import {
   computeAdventureRank,
   computeAdventureBadges,
   inspectContextBreakdown,
+  classifyModelPool,
 } from '../src/telemetry-collector.mjs';
 import {
   searchTranscripts,
@@ -1732,4 +1733,45 @@ test('外部链接右键菜单与本地桥接 open-url 白名单校验', async (
   assert.match(runtimeSrc, /在默认浏览器中打开/);
   assert.match(runtimeSrc, /复制链接地址/);
   assert.match(runtimeSrc, /callNativeBridge\('open-url'/);
+});
+
+test('Antigravity 2.40+ 兼容性与额度弹窗作用域修复回归检查', () => {
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'storm-glass' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+
+  // 1. renderVial 中 calQuota / weeklyInfo 必须在 if (showQuotaBtn) 之外声明，防止展开详情弹窗抛出 ReferenceError
+  const renderVialIdx = runtimeSrc.indexOf('function renderVial()');
+  const ifQuotaIdx = runtimeSrc.indexOf('if (showQuotaBtn) {', renderVialIdx);
+  const calQuotaIdx = runtimeSrc.indexOf('const calQuota = (showQuotaBtn || vialCardOpen)', renderVialIdx);
+  assert.ok(renderVialIdx > 0 && ifQuotaIdx > renderVialIdx, '应定位到 renderVial 与 showQuotaBtn 分支');
+  assert.ok(calQuotaIdx > renderVialIdx && calQuotaIdx < ifQuotaIdx, 'calQuota 必须在 if (showQuotaBtn) 之前计算');
+
+  // 2. 透明画布玻璃主题（storm-glass / midnight）必须为 .text-background 与 voice-live-pill 提供反色兜底
+  const stormCss = buildThemeCss('storm-glass');
+  const midnightCss = buildThemeCss('midnight');
+  const inkCss = buildThemeCss('ink-wash');
+  assert.match(stormCss, /\[data-testid="voice-live-pill"\][\s\S]*?color:\s*var\(--primary-foreground\)\s*!important;/);
+  assert.match(midnightCss, /\.text-background[\s\S]*?color:\s*var\(--primary-foreground\)\s*!important;/);
+  assert.doesNotMatch(inkCss, /\[data-testid="voice-live-pill"\]/);
+  assert.match(runtimeSrc, /voice-live-pill/);
+
+  // 3. 官方用量扫描兼容 Base UI .agy-overlay 与 Refreshing... 状态守卫
+  assert.match(runtimeSrc, /\[role="dialog"\],\s*\[role="menu"\],\s*\.agy-overlay/);
+  assert.match(runtimeSrc, /matchedEl\.querySelector\('\[role="status"\]'\)/);
+
+  // 4. Antigravity 2.40+ 新增英文 UI 文案汉化覆盖
+  assert.equal(translateUiString('Start Voice mode'), '开启语音模式');
+  assert.equal(translateUiString('Refreshing...'), '刷新中...');
+  assert.equal(translateUiString('Customize Sidebar'), '自定义侧边栏');
+  assert.equal(translateUiString('Not started'), '未开始');
+  assert.equal(translateUiString('Updated 0:12'), '更新于 0:12');
+  assert.equal(translateUiString('Updated 12月10日, 22:15'), '更新于 12月10日, 22:15');
+  assert.equal(translateUiString('More options for Google Flow'), '更多「Google Flow」选项');
+
+  // 5. 新版全系模型配额池归类
+  assert.equal(classifyModelPool('gemini-4-neon-high'), 'geminiPro');
+  assert.equal(classifyModelPool('gemini-4-carbon-medium'), 'geminiPro');
+  assert.equal(classifyModelPool('gemini-4-hydrogen-medium'), 'geminiFlash');
+  assert.equal(classifyModelPool('claude-opus-5-5'), 'claude');
+  assert.equal(classifyModelPool('gpt-5-codex'), 'claude');
 });

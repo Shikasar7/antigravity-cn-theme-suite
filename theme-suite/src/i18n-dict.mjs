@@ -683,6 +683,33 @@ export const EXACT_DICT = {
   'Developer-only tools. These settings do not affect other users.': '仅供开发者使用的调试工具，不影响普通用户。',
   'Voice engine': '语音引擎',
   'Whatever the voice-engine-addr flag serves you.': '使用启动参数 voice-engine-addr 指定的语音引擎地址。',
+
+  // Antigravity 2.40+ 新增界面文案（语音模式、侧栏定制、内置浏览器栏、用量与计划状态）
+  'Refreshing...': '刷新中...',
+  'Higher limits on AI Ultra': 'AI Ultra 享有更高额度',
+  'Upgrade to AI Ultra (opens in your browser)': '升级至 AI Ultra（在浏览器中打开）',
+  'Collapse Plugins': '折叠插件栏',
+  'Expand Plugins': '展开插件栏',
+  'Plugins Options': '插件选项',
+  'Customize Sidebar': '自定义侧边栏',
+  'Customize Sections': '自定义分区',
+  'Pinned Actions': '置顶操作',
+  'Record voice memo': '录制语音备忘',
+  'Start Voice mode': '开启语音模式',
+  'Scroll to Top': '滚动到顶部',
+  'Scroll to Bottom': '滚动到底部',
+  'Forward': '前进',
+  'Open in external browser': '在外部浏览器中打开',
+  'View site information': '查看网站信息',
+  'Connection is secure. View site information': '连接安全，查看网站信息',
+  'Address bar': '地址栏',
+  'Downloads': '下载',
+  'Inspect element to comment': '审查元素并添加批注',
+  'Add screenshot to conversation': '将截图添加到对话',
+  'Application Menu': '应用菜单',
+  'Search Conversations': '搜索对话',
+  'Custom View': '自定义视图',
+  'Not started': '未开始',
 };
 
 function zhDuration(raw) {
@@ -734,6 +761,8 @@ export const PATTERN_RULES = [
   { re: /^Your plan:\s*(.+)$/i, fn: (_, p) => `当前方案：${p}` },
   { re: /^Show (\d+) breakdowns?$/i, fn: (_, n) => `展开 ${n} 项明细` },
   { re: /^Hide (\d+) breakdowns?$/i, fn: (_, n) => `收起 ${n} 项明细` },
+  { re: /^Updated\s+(.+)$/i, fn: (_, t) => `更新于 ${t}` },
+  { re: /^More options for\s+(.+)$/i, fn: (_, name) => `更多「${name}」选项` },
   { re: /^Just now$/i, fn: () => '刚刚' },
   { re: /^Yesterday$/i, fn: () => '昨天' },
   { re: /^Today$/i, fn: () => '今天' },
@@ -743,7 +772,7 @@ const LOWER_INDEX = new Map(
   Object.entries(EXACT_DICT).map(([k, v]) => [k.toLowerCase(), v]),
 );
 
-const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|just now$|yesterday$|today$)/i;
+const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|updated\s+|more options for\s+|just now$|yesterday$|today$)/i;
 
 export function isCodeLikeText(text) {
   const s = text.trim();
@@ -761,7 +790,15 @@ export function translateUiString(raw) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 260) return null;
-  if (!/[A-Za-z]/.test(trimmed) || /[\u4e00-\u9fff]/.test(trimmed)) return null;
+  if (!/[A-Za-z]/.test(trimmed)) return null;
+  if (/[\u4e00-\u9fff]/.test(trimmed)) {
+    if (/^Updated\s+(?:\d|今天|昨天|刚刚)/i.test(trimmed)) {
+      const leadMixed = raw.match(/^\s*/)?.[0] || '';
+      const tailMixed = raw.match(/\s*$/)?.[0] || '';
+      return `${leadMixed}${trimmed.replace(/^Updated\s+/i, '更新于 ')}${tailMixed}`;
+    }
+    return null;
+  }
   if (isCodeLikeText(trimmed)) return null;
 
   let translated = EXACT_DICT[trimmed];

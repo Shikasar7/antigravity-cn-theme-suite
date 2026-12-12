@@ -2541,6 +2541,17 @@ export function buildThemeCss(themeId, options = {}) {
     `--agy-shadow: ${t.shadow};`,
   ].join('\n  ');
 
+  const isTransparentCanvas = /^transparent$/i.test(String(t.background || '').trim());
+  const transparentTextBgFallback = isTransparentCanvas
+    ? `
+html[data-agy-suite-theme="${theme.id}"] .text-background,
+html[data-agy-suite-theme="${theme.id}"] [data-testid="voice-live-pill"] {
+  color: var(--primary-foreground) !important;
+}
+html[data-agy-suite-theme="${theme.id}"] .fill-background { fill: var(--primary-foreground) !important; }
+html[data-agy-suite-theme="${theme.id}"] .stroke-background { stroke: var(--primary-foreground) !important; }`
+    : '';
+
   return `
 /* Antigravity Theme Suite — Active Theme: ${theme.id} (${theme.name}) */
 :root,
@@ -2557,6 +2568,7 @@ html[data-agy-suite-theme="${theme.id}"] [data-theme] {
   color-scheme: ${theme.mode} !important;
   ${varDecls}
 }
+${transparentTextBgFallback}
 
 html[data-agy-suite-theme="${theme.id}"] {
   font-size: ${scalePct}%;

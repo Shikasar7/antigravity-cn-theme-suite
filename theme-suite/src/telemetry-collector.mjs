@@ -88,7 +88,7 @@ export function getDefaultBrainDir() {
 export function classifyModelPool(modelId) {
   const m = String(modelId || '').toLowerCase();
   if (!m) return 'geminiPro';
-  if (m.includes('claude')) return 'claude';
+  if (m.includes('claude') || /\bgpt\b|\bfable\b/.test(m)) return 'claude';
   if (m.includes('flash') || m.includes('hydrogen') || m.includes('lite')) return 'geminiFlash';
   return 'geminiPro';
 }

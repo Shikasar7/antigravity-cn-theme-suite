@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.1.1',
+  [string]$Version = '4.1.2',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件 v4.1.1：修复顶栏胶囊垂直不齐与右侧图标/分屏标签重叠，新增三档快捷条位置自选（默认顶栏同行 + 实时防遮挡）与全画布按钮独立开关，新增外部链接右键「在默认浏览器中打开」。'
+  notes       = 'Antigravity 美化汉化套件 v4.1.2：修复点击额度条/魔药瓶展开详情弹窗空白的问题，全面兼容 Antigravity 2.40.0（修复深色玻璃主题语音按钮图标隐形、增强 Base UI 官方用量自动校准、补全 2.40.0 新增界面汉化与全系模型归池）。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.1
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.2
  *
  * 完整功能矩阵：
  * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
@@ -392,11 +392,21 @@ export function buildRuntimeScript(initialConfig = {}) {
       '--agy-shadow: ' + t.shadow + ';',
     ].join('\\n  ');
 
+    const isTransparentCanvas = /^transparent$/i.test(String(t.background || '').trim());
+    const transparentTextBgFallback = isTransparentCanvas
+      ? [
+          sel + ' .text-background, ' + sel + ' [data-testid="voice-live-pill"] { color: var(--primary-foreground) !important; }',
+          sel + ' .fill-background { fill: var(--primary-foreground) !important; }',
+          sel + ' .stroke-background { stroke: var(--primary-foreground) !important; }',
+        ].join('\\n')
+      : '';
+
     return [
       ':root, ' + sel + ', ' + sel + '.dark, ' + sel + '.light, ' + sel + ' body, ' + sel + ' body[data-agy-theme], ' + sel + ' .agy-shell, ' + sel + ' .agy-inset-shell, ' + sel + ' .agy-sheet, ' + sel + ' .surface-opaque, ' + sel + ' [data-theme] {',
       '  color-scheme: ' + theme.mode + ' !important;',
       '  ' + varDecls,
       '}',
+      transparentTextBgFallback,
       sel + ' { font-size: ' + scalePct + '%; }',
       sel + ', ' + sel + ' body {',
       '  background-color: ' + t.background + ' !important;',
@@ -655,6 +665,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     { re: /^Your plan:\\s*(.+)$/i, fn: (_, p) => '当前方案：' + p },
     { re: /^Show (\\d+) breakdowns?$/i, fn: (_, n) => '展开 ' + n + ' 项明细' },
     { re: /^Hide (\\d+) breakdowns?$/i, fn: (_, n) => '收起 ' + n + ' 项明细' },
+    { re: /^Updated\\s+(.+)$/i, fn: (_, t) => '更新于 ' + t },
+    { re: /^More options for\\s+(.+)$/i, fn: (_, name) => '更多「' + name + '」选项' },
     { re: /^Just now$/i, fn: () => '刚刚' },
     { re: /^Yesterday$/i, fn: () => '昨天' },
     { re: /^Today$/i, fn: () => '今天' },
@@ -676,13 +688,21 @@ export function buildRuntimeScript(initialConfig = {}) {
     return false;
   }
 
-  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|just now$|yesterday$|today$)/i;
+  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|updated\\s+|more options for\\s+|just now$|yesterday$|today$)/i;
 
   function translateText(raw) {
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (!trimmed || trimmed.length > 260) return null;
-    if (!/[A-Za-z]/.test(trimmed) || /[\\u4e00-\\u9fff]/.test(trimmed)) return null;
+    if (!/[A-Za-z]/.test(trimmed)) return null;
+    if (/[\\u4e00-\\u9fff]/.test(trimmed)) {
+      if (/^Updated\\s+(?:\\d|今天|昨天|刚刚)/i.test(trimmed)) {
+        const leadMixed = (raw.match(/^\\s*/) || [''])[0];
+        const tailMixed = (raw.match(/\\s*$/) || [''])[0];
+        return leadMixed + trimmed.replace(/^Updated\\s+/i, '更新于 ') + tailMixed;
+      }
+      return null;
+    }
     if (isCodeLike(trimmed)) return null;
     let hit = PAYLOAD.exactDict[trimmed] || LOWER_DICT.get(trimmed.toLowerCase());
     if (!hit && PATTERN_FAST_PREFIX.test(trimmed)) {
@@ -1207,7 +1227,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   function scanOfficialUsagePopover() {
     // 纯被动读取页面已渲染的官方「用量统计」弹层文本（绝不发送任何私有 RPC），且在加载转圈未消失前跳过以防采样旧快照
     try {
-      const candidates = document.querySelectorAll('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper], [class*="popover"], [class*="floating"], div[style*="position: fixed"], div[style*="z-index"]');
+      const candidates = document.querySelectorAll('[role="dialog"], [role="menu"], .agy-overlay, [data-radix-popper-content-wrapper], [class*="popover"], [class*="floating"], div[style*="position: fixed"], div[style*="z-index"]');
       let matchedEl = null;
       for (let i = 0; i < candidates.length; i++) {
         const el = candidates[i];
@@ -1224,8 +1244,10 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       if (!matchedEl) return false;
 
-      // 关键防跳变护栏：若右上角官方加载转圈仍在旋转，延后 700ms 待其加载完毕再锚定
-      const hasSpinner = Boolean(
+      // 关键防跳变护栏：若右上角官方加载转圈或 Refreshing... 状态仍在显示，延后 700ms 待其加载完毕再锚定
+      const statusNode = matchedEl.querySelector('[role="status"]');
+      const hasRefreshingStatus = Boolean(statusNode && /refreshing|loading|刷新中/i.test(String(statusNode.textContent || '')));
+      const hasSpinner = hasRefreshingStatus || Boolean(
         matchedEl.querySelector('.animate-spin, [class*="animate-spin"], [role="progressbar"], [data-testid*="loading"], [data-testid*="spinner"]')
       );
       if (hasSpinner) {
@@ -4732,6 +4754,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       usageItem.click();
       vialCardOpen = false;
       renderDock();
+      setTimeout(() => scanOfficialUsagePopover(), 400);
+      setTimeout(() => scanOfficialUsagePopover(), 1300);
     } else {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       showToast('未在模型菜单中找到官方用量入口');
@@ -7937,11 +7961,12 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
     }
 
-    // 5h 额度 & 缓存命中迷你胶囊（默认位于底部悬浮栏，已接入 F7 官方被动 DOM 校准 + 7d 瓶颈池）
+    // 5h 额度 & 缓存命中迷你胶囊 + 详情弹窗共享校准配额视图（即使关闭顶栏额度按钮，展开详情卡片仍可正常渲染）
+    const calQuota = (showQuotaBtn || vialCardOpen) ? getCalibratedQuotaView(telemetry) : null;
+    const primaryPool = (calQuota && calQuota.primaryPool) || { remainingPct: 100, resetText: 'READY' };
+    const weeklyInfo = (calQuota && calQuota.weekly) || { remainingPct: 100, resetText: 'READY', usedTokens7d: 0, calls7d: 0 };
+
     if (showQuotaBtn) {
-      const calQuota = getCalibratedQuotaView(telemetry);
-      const primaryPool = calQuota.primaryPool;
-      const weeklyInfo = calQuota.weekly;
       const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
       const syncHint = calQuota.calibrated ? (' · 官方已对齐(' + formatShortTime(new Date(calQuota.syncedAtMs).toISOString()) + ')') : ' · 划过官方用量可自动对齐';
       topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + '（Alt+Shift+Q 展开详情）';
@@ -8389,7 +8414,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.1.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.1.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -8508,7 +8533,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.1.1</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.1.2</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -8600,7 +8625,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.1</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.2</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -8647,7 +8672,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.1')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.2')));
       }
     });
   }
@@ -8674,7 +8699,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.1</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.2</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -9236,7 +9261,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.1.1',
+    version: '4.1.2',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -9451,7 +9476,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.1.1',
+    version: '4.1.2',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
