@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.1.2',
+  [string]$Version = '4.2.0',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件 v4.1.2：修复点击额度条/魔药瓶展开详情弹窗空白的问题，全面兼容 Antigravity 2.40.0（修复深色玻璃主题语音按钮图标隐形、增强 Base UI 官方用量自动校准、补全 2.40.0 新增界面汉化与全系模型归池）。'
+  notes       = 'Antigravity 美化汉化套件 v4.2.0：新增 F9「额度耗尽自动续跑」功能——纯只读扫描本地 conversations/*.db（step_type=17）与页面告警，精准捕获前台与后台多会话 429 / AI credits balance is too low 中断；会话输入框正上方直出 Claude Code 风格内联提示卡片（实时倒计时、立即继续、+5m 与定点取消自动续跑）；支持跨会话自动排队、6 小时智能长周期探测与官方额度恢复提前唤醒。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

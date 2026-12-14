@@ -12,7 +12,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import { extractCleanUserText } from './session-tree.mjs';
+
+const _nodeRequire = createRequire(import.meta.url);
+let _DatabaseSyncCtor = null;
+let _sqliteChecked = false;
+function getSqliteDatabaseSync() {
+  if (_sqliteChecked) return _DatabaseSyncCtor;
+  _sqliteChecked = true;
+  try {
+    const mod = _nodeRequire('node:sqlite');
+    if (mod && typeof mod.DatabaseSync === 'function') {
+      _DatabaseSyncCtor = mod.DatabaseSync;
+    }
+  } catch (_) {
+    _DatabaseSyncCtor = null;
+  }
+  return _DatabaseSyncCtor;
+}
 
 const DEFAULT_CONTEXT_WINDOW = 512000;
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
@@ -76,10 +94,14 @@ const POOL_BUDGETS = {
 
 // 按文件路径增量缓存解析状态（key -> { mtimeMs, size, parsedOffset, acc, summary }），避免重复全量读盘撑爆 V8 堆
 const parseCache = new Map();
+// 按会话 SQLite 数据库缓存尾部错误检查结果（dbPath -> { dbMtimeMs, walMtimeMs, walSize, interrupt }）
+const convDbCache = new Map();
 // 按 brainDir 缓存磁盘体积扫描结果（60s TTL，清理 scratch 后立即失效），避免每轮轮询递归 stat 数百个文件
 const diskSizeCache = new Map();
 const DISK_SIZE_TTL_MS = 60_000;
 const EVENT_RETENTION_MS = 8 * 24 * 60 * 60 * 1000;
+const CONV_DB_SCAN_WINDOW_MS = 8 * 60 * 60 * 1000;
+const CONV_DB_MAX_SCAN = 25;
 
 export function getDefaultBrainDir() {
   return path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
@@ -91,6 +113,55 @@ export function classifyModelPool(modelId) {
   if (m.includes('claude') || /\bgpt\b|\bfable\b/.test(m)) return 'claude';
   if (m.includes('flash') || m.includes('hydrogen') || m.includes('lite')) return 'geminiFlash';
   return 'geminiPro';
+}
+
+const QUOTA_ERROR_RE = /(?:resource[_\s-]?exhausted|resource\s+has\s+been\s+exhausted|insufficient[_\s-]?g1[_\s-]?credits(?:[_\s-]?balance)?|(?:ai\s+)?credits?\s+balance\s+is\s+too\s+low|(?:insufficient|not\s+enough)\s+(?:ai\s+)?credits?|\b(?:http|code|status)\s*429\b|exhausted\s+your\s+capacity|(?:individual\s+|model\s+)?quota\s+(?:exceeded|exhausted|depleted|reached|limit\s+exceeded)|(?:usage|rate|5[\s-]?h(?:our)?|weekly)\s+limit\s+(?:exceeded|reached|exhausted|hit)|(?:reached|hit|exceeded|exhausted)\s+(?:your\s+)?(?:[\w\s-]{0,24})?(?:quota|capacity|limit)|out\s+of\s+(?:quota|credits|capacity)|too\s+many\s+requests|额度已(?:用尽|耗尽)|配额已(?:用尽|耗尽)|额度不足|配额不足|积分不足|余额不足|达到(?:配额|额度|使用)上限|超出(?:配额|额度|速率)限制)/i;
+
+const PURE_DURATION_RE = /^[\s<]*(?:\d+\s*(?:天|days?|d(?![a-z])|小时|hours?|hrs?|h(?![a-z])|分钟|minutes?|mins?|m(?!s\b|[a-z])|秒钟?|seconds?|secs?|s(?![a-z]))[\s,]*)+$/i;
+
+/**
+ * 判断错误信息是否为明确的模型配额/速率耗尽（429 / RESOURCE_EXHAUSTED / 达到上限；排除 80% 预警提示）。
+ */
+export function isQuotaExhaustedError(rawText) {
+  const s = String(rawText || '').trim();
+  if (!s) return false;
+  return QUOTA_ERROR_RE.test(s);
+}
+
+/**
+ * 从配额报错或倒计时文本中解析重置等待毫秒数（支持 4h59m5s / 2h 15m / 30s / 4小时20分钟 等格式；
+ * 严格要求明确倒计时引导词或纯时长字符串，避免把 "5h limit" 误解析成 5 小时倒计时）。
+ */
+export function parseQuotaResetDurationMs(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return 0;
+
+  // 优先聚焦 reset/try again/重置倒计时 后的片段，避免误抓前文中的 5h limit / 7d limit / HTTP 429
+  const cueMatch = text.match(/(?:resets?\s+(?:after|in)|will\s+(?:fully\s+)?(?:reset|refresh)\s+(?:after|in)|try\s+again\s+in|available\s+(?:again\s+)?in|wait\s+|重置倒计时\s*[:：]|将在\s*)([^\r\n.;!?，。；！？]{1,48})/i);
+  let seg = '';
+  if (cueMatch) {
+    seg = cueMatch[1].trim();
+  } else if (text.length <= 36 && PURE_DURATION_RE.test(text)) {
+    seg = text;
+  } else {
+    return 0;
+  }
+  if (!seg) return 0;
+  if (/^<\s*1\s*(?:m|min|分钟)/i.test(seg)) return 60_000;
+
+  let totalMs = 0;
+  const dM = seg.match(/(\d+)\s*(?:天|days?|d(?![a-z]))/i);
+  const hM = seg.match(/(\d+)\s*(?:小时|hours?|hrs?|h(?![a-z]))/i);
+  const mM = seg.match(/(\d+)\s*(?:分钟|minutes?|mins?|m(?!s\b|[a-z]))/i);
+  const sM = seg.match(/(\d+)\s*(?:秒钟?|seconds?|secs?|s(?![a-z]))/i);
+
+  if (dM) totalMs += Number(dM[1]) * 86_400_000;
+  if (hM) totalMs += Number(hM[1]) * 3_600_000;
+  if (mM) totalMs += Number(mM[1]) * 60_000;
+  if (sM) totalMs += Number(sM[1]) * 1000;
+
+  if (totalMs <= 0 || !Number.isFinite(totalMs)) return 0;
+  return Math.min(8 * 86_400_000, totalMs);
 }
 
 export function formatModelDisplay(modelId) {
@@ -127,6 +198,7 @@ function createEmptyAcc() {
     compactedAt: 0,
     lateNightSteps: 0,
     prevEventTs: 0,
+    lastQuotaInterrupt: null,
     events: [],
     dayCounts: Object.create(null),
     dayTokens: Object.create(null),
@@ -136,6 +208,7 @@ function createEmptyAcc() {
 function cloneAccForTail(acc) {
   return {
     ...acc,
+    lastQuotaInterrupt: acc.lastQuotaInterrupt ? { ...acc.lastQuotaInterrupt } : null,
     events: acc.events.slice(),
     dayCounts: Object.assign(Object.create(null), acc.dayCounts),
     dayTokens: Object.assign(Object.create(null), acc.dayTokens),
@@ -167,6 +240,29 @@ function ingestJsonlLines(acc, lines, fallbackMtimeMs, eventCutoffMs) {
     if (obj.type === 'USER_INPUT') {
       acc.userTurns++;
       acc.convChars += typeof obj.content === 'string' ? obj.content.length : 0;
+      acc.lastQuotaInterrupt = null;
+      if (ts > 0) acc.prevEventTs = ts;
+      continue;
+    }
+
+    if (obj.type === 'ERROR_MESSAGE') {
+      const errRaw = String(obj.error || obj.content || '').trim();
+      if (isQuotaExhaustedError(errRaw)) {
+        const evTs = ts || fallbackMtimeMs;
+        const resetMs = parseQuotaResetDurationMs(errRaw);
+        const mdl = typeof obj.model === 'string' && obj.model ? obj.model : acc.latestModel;
+        acc.lastQuotaInterrupt = {
+          ts: evTs,
+          stepIndex: Number(obj.step_index) || 0,
+          sourceType: 'ERROR_MESSAGE',
+          model: mdl,
+          pool: classifyModelPool(mdl),
+          errorSnippet: errRaw.replace(/\s+/g, ' ').slice(0, 220),
+          resetMs,
+          resetAtMs: resetMs > 0 ? (evTs + resetMs) : 0,
+          signature: `err:${obj.step_index ?? ''}:${evTs}:${resetMs}`,
+        };
+      }
       if (ts > 0) acc.prevEventTs = ts;
       continue;
     }
@@ -190,6 +286,7 @@ function ingestJsonlLines(acc, lines, fallbackMtimeMs, eventCutoffMs) {
         acc.compactedSummaryTokens = cpOut;
         acc.compactedAt = ts || fallbackMtimeMs;
         acc.compactedPending = true;
+        acc.lastQuotaInterrupt = null;
         acc.convChars = typeof obj.content === 'string' ? obj.content.length : 0;
         acc.toolChars = 0;
       }
@@ -198,6 +295,31 @@ function ingestJsonlLines(acc, lines, fallbackMtimeMs, eventCutoffMs) {
     }
 
     if (obj.type === 'PLANNER_RESPONSE') {
+      const prStatus = String(obj.status || '').toUpperCase();
+      const prErr = String(obj.error || '').trim();
+      if (prStatus === 'ERROR' || prStatus === 'FAILED') {
+        if (isQuotaExhaustedError(prErr || obj.content)) {
+          const evTs = ts || fallbackMtimeMs;
+          const errText = prErr || String(obj.content || '');
+          const resetMs = parseQuotaResetDurationMs(errText);
+          const mdl = (typeof obj.model === 'string' && obj.model) ? obj.model : acc.latestModel;
+          if (mdl) acc.latestModel = mdl;
+          acc.lastQuotaInterrupt = {
+            ts: evTs,
+            stepIndex: Number(obj.step_index) || 0,
+            sourceType: 'PLANNER_RESPONSE',
+            model: mdl,
+            pool: classifyModelPool(mdl),
+            errorSnippet: errText.replace(/\s+/g, ' ').slice(0, 220),
+            resetMs,
+            resetAtMs: resetMs > 0 ? (evTs + resetMs) : 0,
+            signature: `pr:${obj.step_index ?? ''}:${evTs}:${resetMs}`,
+          };
+        }
+        if (ts > 0) acc.prevEventTs = ts;
+        continue;
+      }
+      acc.lastQuotaInterrupt = null;
       acc.plannerSteps++;
       const inp = Number(obj.input_tokens) || 0;
       const cache = Number(obj.cache_read_tokens) || 0;
@@ -314,6 +436,7 @@ function finalizeSummary(acc, stat) {
     compactedSummaryTokens: acc.compactedSummaryTokens,
     compactedAt: acc.compactedAt,
     lateNightSteps: acc.lateNightSteps,
+    lastQuotaInterrupt: acc.lastQuotaInterrupt ? { ...acc.lastQuotaInterrupt } : null,
     breakdown: {
       system: systemTokens,
       conversation: conversationTokens,
@@ -450,9 +573,155 @@ function formatCountdown(ms) {
 }
 
 /**
+ * 从 Antigravity 会话数据库 steps.metadata Protobuf 载荷中解码时间戳（field 1 -> google.protobuf.Timestamp.seconds）。
+ * 使用 BigInt 解码 varint 避免 32 位位运算符号溢出；若缺失则回退至 HTTP Date 响应头或文件 mtime。
+ */
+export function extractProtobufStepTimestampMs(metaBuf, payloadStr = '', fallbackMs = 0) {
+  if (metaBuf && metaBuf.length >= 6) {
+    try {
+      const b = Buffer.isBuffer(metaBuf) ? metaBuf : Buffer.from(metaBuf);
+      // field 1 (tag 0x0a) -> length-delimited Timestamp -> subfield 1 (tag 0x08) -> varint seconds
+      if (b[0] === 0x0a) {
+        let pos = 1;
+        let subLen = 0;
+        let shift = 0;
+        while (pos < b.length && shift < 28) {
+          const byte = b[pos++];
+          subLen |= (byte & 0x7f) << shift;
+          if ((byte & 0x80) === 0) break;
+          shift += 7;
+        }
+        const subEnd = Math.min(b.length, pos + subLen);
+        if (pos < subEnd && b[pos] === 0x08) {
+          pos++;
+          let sec = 0n;
+          let vShift = 0n;
+          while (pos < subEnd && vShift < 63n) {
+            const byte = b[pos++];
+            sec |= BigInt(byte & 0x7f) << vShift;
+            if ((byte & 0x80) === 0) break;
+            vShift += 7n;
+          }
+          const ms = Number(sec) * 1000;
+          // 合理范围校验：2020-01-01 ~ 2040-01-01
+          if (Number.isFinite(ms) && ms >= 1577836800000 && ms <= 2208988800000) {
+            return ms;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  if (payloadStr) {
+    const dm = payloadStr.match(/"Date"\s*:\s*\[\s*"([^"]+)"\s*\]/);
+    if (dm) {
+      const parsed = Date.parse(dm[1]);
+      if (Number.isFinite(parsed) && parsed >= 1577836800000) return parsed;
+    }
+  }
+  return Number(fallbackMs) || 0;
+}
+
+/**
+ * 纯只读检测单个 Antigravity 会话数据库（~/.gemini/antigravity/conversations/<id>.db）尾部最新 step 是否为配额耗尽错误（step_type=17）。
+ * Antigravity 2.40.0 的 429 / INSUFFICIENT_G1_CREDITS_BALANCE 错误仅落盘在 conversations/<id>.db，不写入 transcript.jsonl。
+ */
+export function inspectConversationDbQuotaInterrupt(dbPath, convId, fallbackModel = '', nowMs = Date.now()) {
+  const DatabaseSync = getSqliteDatabaseSync();
+  if (!DatabaseSync || !dbPath) return null;
+
+  let dbStat;
+  try {
+    dbStat = fs.statSync(dbPath);
+  } catch (_) {
+    convDbCache.delete(dbPath);
+    return null;
+  }
+
+  let walMtimeMs = 0;
+  let walSize = 0;
+  try {
+    const walStat = fs.statSync(`${dbPath}-wal`);
+    walMtimeMs = walStat.mtimeMs;
+    walSize = walStat.size;
+  } catch (_) {}
+
+  const cached = convDbCache.get(dbPath);
+  if (
+    cached &&
+    cached.dbMtimeMs === dbStat.mtimeMs &&
+    cached.dbSize === dbStat.size &&
+    cached.walMtimeMs === walMtimeMs &&
+    cached.walSize === walSize
+  ) {
+    return cached.interrupt;
+  }
+
+  let db = null;
+  let interrupt = null;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const row = db
+      .prepare('SELECT idx, step_type, status, metadata, error_details, step_payload FROM steps ORDER BY idx DESC LIMIT 1')
+      .get();
+    if (row && Number(row.step_type) === 17) {
+      const parts = [];
+      if (row.step_payload) parts.push(Buffer.from(row.step_payload).toString('utf8'));
+      if (row.error_details) parts.push(Buffer.from(row.error_details).toString('utf8'));
+      const rawStr = parts.join('\n');
+      const runs = (rawStr.match(/[\x20-\x7e\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]{4,}/g) || [])
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 4 && !/^[0-9a-f-]{32,}$/i.test(s));
+      const joined = runs.join(' | ');
+      if (joined && isQuotaExhaustedError(joined)) {
+        const latestMtime = Math.max(dbStat.mtimeMs, walMtimeMs || 0);
+        const ts = extractProtobufStepTimestampMs(row.metadata, rawStr, latestMtime) || nowMs;
+        const resetMs = parseQuotaResetDurationMs(joined);
+        // 提取最清晰的用户可读报错摘要（优先剥离 protobuf 前导长度字符）
+        const cleanRuns = runs.map((r) => r.replace(/^[^A-Za-z0-9\u4e00-\u9fff]+/, '').trim()).filter(Boolean);
+        const preferred = cleanRuns.find((r) =>
+          /(?:Your AI credits balance is too low|Individual quota reached|You have exhausted your capacity|quota exceeded|rate limit|额度|配额|积分不足)/i.test(r),
+        ) || cleanRuns.find((r) => isQuotaExhaustedError(r)) || joined;
+        const stepIdx = Number(row.idx) || 0;
+        const model = String(fallbackModel || '');
+        interrupt = {
+          convId,
+          ts,
+          stepIdx,
+          model,
+          pool: classifyModelPool(model),
+          resetMs,
+          resetAtMs: resetMs > 0 ? ts + resetMs : 0,
+          hasExplicitReset: resetMs > 0,
+          isCreditsLow: /insufficient[_\s-]?g1[_\s-]?credits|credits?\s+balance\s+is\s+too\s+low/i.test(joined),
+          errorSnippet: preferred.replace(/\s+/g, ' ').slice(0, 220),
+          signature: `db:${convId}:${stepIdx}:${ts}`,
+          source: 'conv-db',
+        };
+      }
+    }
+  } catch (_) {
+    // 数据库短暂被主进程加锁或结构不匹配时直接静默跳过，绝不阻塞遥测
+    return cached ? cached.interrupt : null;
+  } finally {
+    if (db) {
+      try { db.close(); } catch (_) {}
+    }
+  }
+
+  convDbCache.set(dbPath, {
+    dbMtimeMs: dbStat.mtimeMs,
+    dbSize: dbStat.size,
+    walMtimeMs,
+    walSize,
+    interrupt,
+  });
+  return interrupt;
+}
+
+/**
  * 采集完整遥测快照（当前会话 + 5h/7d 模型配额池 + 28 天活跃轨迹 + 本地轨迹缓存体积）。
  */
-export function collectTelemetry({ conversationId = '', brainDir = getDefaultBrainDir(), nowMs = Date.now() } = {}) {
+export function collectTelemetry({ conversationId = '', brainDir = getDefaultBrainDir(), conversationsDir = '', nowMs = Date.now() } = {}) {
   const safeConvId = typeof conversationId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(conversationId.trim())
     ? conversationId.trim()
     : '';
@@ -463,6 +732,7 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       source: 'none',
       contextWindow: DEFAULT_CONTEXT_WINDOW,
       current: null,
+      quotaInterrupts: [],
       pools: Object.values(POOL_BUDGETS).map((p) => ({
         id: p.id,
         label: p.label,
@@ -535,12 +805,14 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   let activeSummary = null;
   let fallbackLatestSummary = null;
   let fallbackConvId = '';
+  const summaryByConvId = new Map();
 
   for (const dir of subdirs) {
     const tPath = path.join(brainDir, dir.name, '.system_generated', 'logs', 'transcript.jsonl');
     if (!fs.existsSync(tPath)) continue;
     const s = parseTranscriptFile(tPath, nowMs);
     if (!s) continue;
+    summaryByConvId.set(dir.name, s);
 
     if (safeConvId && dir.name === safeConvId) {
       activeSummary = s;
@@ -593,6 +865,58 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
   const cur = activeSummary || (!safeConvId ? fallbackLatestSummary : null);
   const resolvedConvId = activeSummary ? safeConvId : (!safeConvId ? fallbackConvId : safeConvId);
 
+  // 跨会话扫描配额耗尽中断（优先读取 conversations/<id>.db 的尾部 step_type=17，兼容后台多会话与 Antigravity 2.40.0）
+  const quotaInterruptByConv = new Map();
+  for (const [cid, s] of summaryByConvId.entries()) {
+    if (s.lastQuotaInterrupt && s.lastQuotaInterrupt.ts && (nowMs - s.lastQuotaInterrupt.ts) <= CONV_DB_SCAN_WINDOW_MS) {
+      quotaInterruptByConv.set(cid, {
+        ...s.lastQuotaInterrupt,
+        convId: cid,
+        hasExplicitReset: (Number(s.lastQuotaInterrupt.resetMs) || 0) > 0,
+        source: 'transcript',
+      });
+    }
+  }
+  const resolvedConvsDir = conversationsDir || (brainDir ? path.resolve(brainDir, '..', 'conversations') : '');
+  if (resolvedConvsDir && fs.existsSync(resolvedConvsDir)) {
+    try {
+      const dbEntries = fs.readdirSync(resolvedConvsDir, { withFileTypes: true })
+        .filter((d) => d.isFile() && d.name.endsWith('.db'));
+      const candidates = [];
+      for (const d of dbEntries) {
+        const cid = d.name.slice(0, -3);
+        const fp = path.join(resolvedConvsDir, d.name);
+        let latestMtime = 0;
+        try {
+          latestMtime = fs.statSync(fp).mtimeMs;
+        } catch (_) {
+          continue;
+        }
+        try {
+          const walMtime = fs.statSync(`${fp}-wal`).mtimeMs;
+          if (walMtime > latestMtime) latestMtime = walMtime;
+        } catch (_) {}
+        if (cid === resolvedConvId || (nowMs - latestMtime) <= CONV_DB_SCAN_WINDOW_MS) {
+          candidates.push({ cid, fp, latestMtime });
+        }
+      }
+      candidates.sort((a, b) => b.latestMtime - a.latestMtime);
+      for (const item of candidates.slice(0, CONV_DB_MAX_SCAN)) {
+        const s = summaryByConvId.get(item.cid);
+        const dbQi = inspectConversationDbQuotaInterrupt(item.fp, item.cid, s ? s.latestModel : '', nowMs);
+        if (dbQi) {
+          quotaInterruptByConv.set(item.cid, dbQi);
+        }
+      }
+    } catch (_) {}
+  }
+  const quotaInterrupts = Array.from(quotaInterruptByConv.values())
+    .filter((q) => q && q.convId && (nowMs - (Number(q.ts) || 0)) <= CONV_DB_SCAN_WINDOW_MS)
+    .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+    .slice(0, 10);
+  const resolvedCurrentQuotaInterrupt = (resolvedConvId && quotaInterruptByConv.get(resolvedConvId))
+    || (cur && cur.lastQuotaInterrupt ? { ...cur.lastQuotaInterrupt, convId: resolvedConvId, hasExplicitReset: (Number(cur.lastQuotaInterrupt.resetMs) || 0) > 0, source: 'transcript' } : null);
+
   let weeklyWeightedTotal = 0;
   let weeklyRawTotal = 0;
   let weeklyCallsTotal = 0;
@@ -631,11 +955,13 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
       usedTokens5h: agg.raw,
       weightedTokens5h: agg.weighted,
       calls5h: agg.calls,
+      resetAtMs: agg.earliestTs ? (agg.earliestTs + FIVE_HOURS_MS) : 0,
       resetText: agg.calls > 0 ? formatCountdown(resetMs) : 'READY',
       remainingPct7d,
       usedTokens7d: agg.raw7d,
       weightedTokens7d: agg.weighted7d,
       calls7d: agg.calls7d,
+      resetAtMs7d: agg.earliestTs7d ? (agg.earliestTs7d + SEVEN_DAYS_MS) : 0,
       resetText7d: agg.calls7d > 0 ? formatCountdown(resetMs7d) : 'READY',
     };
   });
@@ -748,9 +1074,12 @@ export function collectTelemetry({ conversationId = '', brainDir = getDefaultBra
           compactedFromTokens: cur.compactedFromTokens || 0,
           compactedSummaryTokens: cur.compactedSummaryTokens || 0,
           compactedAt: cur.compactedAt || 0,
+          lastStepTs: cur.latestStepTs || 0,
+          quotaInterrupt: resolvedCurrentQuotaInterrupt,
           breakdown: cur.breakdown,
         }
       : null,
+    quotaInterrupts,
     pools,
     weekly,
     trajectory: {

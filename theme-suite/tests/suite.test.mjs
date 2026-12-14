@@ -40,7 +40,12 @@ import {
   computeAdventureBadges,
   inspectContextBreakdown,
   classifyModelPool,
+  isQuotaExhaustedError,
+  parseQuotaResetDurationMs,
+  extractProtobufStepTimestampMs,
+  inspectConversationDbQuotaInterrupt,
 } from '../src/telemetry-collector.mjs';
+import { createRequire } from 'node:module';
 import {
   searchTranscripts,
   handlePromptVaultOp,
@@ -1774,4 +1779,236 @@ test('Antigravity 2.40+ 兼容性与额度弹窗作用域修复回归检查', ()
   assert.equal(classifyModelPool('gemini-4-hydrogen-medium'), 'geminiFlash');
   assert.equal(classifyModelPool('claude-opus-5-5'), 'claude');
   assert.equal(classifyModelPool('gpt-5-codex'), 'claude');
+});
+
+test('F9 额度耗尽检测、重置倒计时解析与自动续跑运行时回归检查', () => {
+  // 1. 配额耗尽报错识别（真实 429 / RESOURCE_EXHAUSTED 命中；普通 EOF 与非耗尽预警不误判）
+  assert.equal(
+    isQuotaExhaustedError('transport error (ResourceExhausted, HTTP 429): You have exhausted your capacity on this model. Your quota will reset after 4h59m5s.'),
+    true,
+  );
+  assert.equal(isQuotaExhaustedError('Model quota limit exceeded. Resets in 2h 15m'), true);
+  assert.equal(isQuotaExhaustedError('Your AI credits balance is too low to continue.'), true);
+  assert.equal(isQuotaExhaustedError('INSUFFICIENT_G1_CREDITS_BALANCE'), true);
+  assert.equal(isQuotaExhaustedError('Resource has been exhausted (e.g. check quota).'), true);
+  assert.equal(isQuotaExhaustedError('Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 36m6s.'), true);
+  assert.equal(isQuotaExhaustedError('You have reached your 5-hour limit'), true);
+  assert.equal(isQuotaExhaustedError('Too many requests, please wait 30s'), true);
+  assert.equal(isQuotaExhaustedError('额度已用尽，重置倒计时：1 小时 30 分钟'), true);
+  assert.equal(isQuotaExhaustedError('积分不足，无法继续'), true);
+  assert.equal(isQuotaExhaustedError('API error (attempt 1): stream reading error: unexpected EOF'), false);
+  assert.equal(isQuotaExhaustedError('Approaching your 5h limit (80% used)'), false);
+  assert.equal(isQuotaExhaustedError('You have used some of your weekly limit, it will fully refresh in 3d'), false);
+  assert.equal(isQuotaExhaustedError('Manage your model quota and credits.'), false);
+  assert.equal(isQuotaExhaustedError('Normal assistant response text'), false);
+
+  // 2. 重置倒计时解析（Go 风格紧凑时长、英文、中文、边界防误抓；严禁把 "5h limit" 误解析为 5 小时）
+  assert.equal(
+    parseQuotaResetDurationMs('You have exhausted your capacity on this model. Your quota will reset after 4h59m5s.'),
+    ((4 * 3600) + (59 * 60) + 5) * 1000,
+  );
+  assert.equal(
+    parseQuotaResetDurationMs('Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 36m6s.'),
+    ((36 * 60) + 6) * 1000,
+  );
+  assert.equal(parseQuotaResetDurationMs('Your AI credits balance is too low to continue.'), 0);
+  assert.equal(parseQuotaResetDurationMs('Your quota will reset after 3s.'), 3000);
+  assert.equal(parseQuotaResetDurationMs('Resets in 2h 15m'), ((2 * 3600) + (15 * 60)) * 1000);
+  assert.equal(parseQuotaResetDurationMs('重置倒计时：1 小时 20 分钟'), ((1 * 3600) + (20 * 60)) * 1000);
+  assert.equal(parseQuotaResetDurationMs('Resets in <1m'), 60000);
+  assert.equal(parseQuotaResetDurationMs('4h59m5s'), ((4 * 3600) + (59 * 60) + 5) * 1000);
+  assert.equal(parseQuotaResetDurationMs('You have reached your 5h limit'), 0);
+  assert.equal(parseQuotaResetDurationMs('You have reached your 7d weekly limit'), 0);
+  assert.equal(parseQuotaResetDurationMs('HTTP 429 without duration'), 0);
+
+  // 3. 本地 transcript.jsonl 尾部配额中断追踪与恢复清零（且不因已处理的 GENERIC 工具错误误报）
+  const tmpBrain = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-quota-resume-test-'));
+  try {
+    const convId = 'conv-quota-resume-01';
+    const logsDir = path.join(tmpBrain, convId, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const tPath = path.join(logsDir, 'transcript.jsonl');
+    const now = Date.now();
+
+    const step1 = [
+      JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 60000).toISOString(), content: '继续重构核心模块' }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: new Date(now - 45000).toISOString(),
+        model: 'gemini-4-neon-high',
+        input_tokens: 12000,
+        cache_read_tokens: 80000,
+        output_tokens: 400,
+      }),
+      JSON.stringify({
+        step_index: 12,
+        source: 'SYSTEM',
+        type: 'ERROR_MESSAGE',
+        status: 'DONE',
+        created_at: new Date(now - 10000).toISOString(),
+        error: 'transport error (ResourceExhausted, HTTP 429): You have exhausted your capacity on this model. Your quota will reset after 1h20m5s.',
+      }),
+    ];
+    fs.writeFileSync(tPath, step1.join('\n') + '\n', 'utf8');
+
+    const snap1 = collectTelemetry({ conversationId: convId, brainDir: tmpBrain, nowMs: now });
+    assert.equal(snap1.ok, true);
+    assert.ok(snap1.current && snap1.current.quotaInterrupt, '尾部配额中断应被准确捕获');
+    assert.equal(snap1.current.quotaInterrupt.pool, 'geminiPro');
+    assert.equal(snap1.current.quotaInterrupt.resetMs, ((1 * 3600) + (20 * 60) + 5) * 1000);
+    assert.ok(snap1.current.quotaInterrupt.resetAtMs > now);
+    const gemPool = snap1.pools.find((p) => p.id === 'geminiPro');
+    assert.ok(gemPool && gemPool.resetAtMs > now, '模型池应暴露 resetAtMs 精确时间戳');
+
+    // 追加一条成功的 PLANNER_RESPONSE（模拟恢复续跑后继续执行）→ quotaInterrupt 应自动清零
+    const resumedLine = JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: new Date(now + 2000).toISOString(),
+      model: 'gemini-4-neon-high',
+      input_tokens: 13000,
+      cache_read_tokens: 85000,
+      output_tokens: 600,
+    });
+    fs.appendFileSync(tPath, resumedLine + '\n', 'utf8');
+    const snap2 = collectTelemetry({ conversationId: convId, brainDir: tmpBrain, nowMs: now + 3000 });
+    assert.equal(snap2.current.quotaInterrupt, null, '后续规划轮次恢复成功后应自动清零 quotaInterrupt');
+  } finally {
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+
+  // 3b. Antigravity 2.40.0 会话数据库（conversations/<id>.db step_type=17）纯只读检测 + 后台多会话捕获 + Protobuf 时间戳解码
+  const sampleMetaBuf = Buffer.from('0a0c08d58efcd80610f4ab90da01', 'hex');
+  assert.equal(extractProtobufStepTimestampMs(sampleMetaBuf, '', 0), 1797195605000, 'Protobuf varint 时间戳应精确解码到秒');
+  assert.equal(
+    extractProtobufStepTimestampMs(null, '{"Date":["Sun, 13 Dec 2026 21:00:01 GMT"]}', 0),
+    Date.parse('Sun, 13 Dec 2026 21:00:01 GMT'),
+    '无 Protobuf 元数据时应能从 HTTP Date 头回退解析时间',
+  );
+
+  let DatabaseSyncCtor = null;
+  try {
+    const req = createRequire(import.meta.url);
+    DatabaseSyncCtor = req('node:sqlite')?.DatabaseSync || null;
+  } catch (_) {}
+  if (DatabaseSyncCtor) {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-convdb-quota-test-'));
+    try {
+      const brainDir = path.join(tmpRoot, 'brain');
+      const convsDir = path.join(tmpRoot, 'conversations');
+      fs.mkdirSync(brainDir, { recursive: true });
+      fs.mkdirSync(convsDir, { recursive: true });
+
+      const now = 1797196500000; // 比 sampleMetaBuf (1797195605000) 晚 ~15 分钟
+      const createDb = (cid, rows) => {
+        const dbPath = path.join(convsDir, `${cid}.db`);
+        const db = new DatabaseSyncCtor(dbPath);
+        db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, error_details BLOB, step_payload BLOB)');
+        const ins = db.prepare('INSERT INTO steps (idx, step_type, status, metadata, error_details, step_payload) VALUES (?, ?, ?, ?, ?, ?)');
+        for (const r of rows) {
+          ins.run(r.idx, r.step_type, r.status ?? 3, r.metadata ?? null, r.error_details ?? null, r.step_payload ?? null);
+        }
+        db.close();
+        return dbPath;
+      };
+
+      // 会话 A（前台）：尾部 step_type=17，Your AI credits balance is too low (无倒计时，真实 Antigravity 2.40.0 格式)
+      const convA = 'conv-active-credits-01';
+      fs.mkdirSync(path.join(brainDir, convA, '.system_generated', 'logs'), { recursive: true });
+      fs.writeFileSync(
+        path.join(brainDir, convA, '.system_generated', 'logs', 'transcript.jsonl'),
+        JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', created_at: new Date(now - 60000).toISOString(), model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 9000, output_tokens: 120 }) + '\n',
+        'utf8',
+      );
+      const dbA = createDb(convA, [
+        { idx: 1, step_type: 15, step_payload: Buffer.from('normal step', 'utf8') },
+        {
+          idx: 2,
+          step_type: 17,
+          metadata: sampleMetaBuf,
+          step_payload: Buffer.from('/Your AI credits balance is too low to continue.\0NRESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).\0"reason":"INSUFFICIENT_G1_CREDITS_BALANCE"', 'utf8'),
+        },
+      ]);
+
+      // 会话 B（后台）：尾部 step_type=17，Individual quota reached + Resets in 36m6s
+      const convB = 'conv-bg-quota-02';
+      createDb(convB, [
+        {
+          idx: 10,
+          step_type: 17,
+          metadata: sampleMetaBuf,
+          step_payload: Buffer.from('Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 36m6s.\0RESOURCE_EXHAUSTED (code 429)', 'utf8'),
+        },
+      ]);
+
+      // 会话 C（已恢复非尾部错误）+ 会话 D（尾部为普通网络 EOF 错误）：均不得误报
+      const convC = 'conv-recovered-03';
+      createDb(convC, [
+        { idx: 5, step_type: 17, metadata: sampleMetaBuf, step_payload: Buffer.from('Your AI credits balance is too low to continue.', 'utf8') },
+        { idx: 6, step_type: 15, metadata: sampleMetaBuf, step_payload: Buffer.from('recovered assistant reply', 'utf8') },
+      ]);
+      const convD = 'conv-network-eof-04';
+      createDb(convD, [
+        { idx: 8, step_type: 17, metadata: sampleMetaBuf, step_payload: Buffer.from('API error (attempt 1): stream reading error: unexpected EOF', 'utf8') },
+      ]);
+
+      const directA = inspectConversationDbQuotaInterrupt(dbA, convA, 'gemini-4-neon-high', now);
+      assert.ok(directA, '应能直接从 conversations/<id>.db 识别尾部配额中断');
+      assert.equal(directA.source, 'conv-db');
+      assert.equal(directA.stepIdx, 2);
+      assert.equal(directA.ts, 1797195605000);
+      assert.equal(directA.isCreditsLow, true);
+      assert.equal(directA.hasExplicitReset, false);
+
+      const snapDb = collectTelemetry({ conversationId: convA, brainDir, conversationsDir: convsDir, nowMs: now });
+      assert.equal(snapDb.ok, true);
+      assert.ok(snapDb.current && snapDb.current.quotaInterrupt, '当前会话应合并 conv-db 的尾部配额中断');
+      assert.equal(snapDb.current.quotaInterrupt.source, 'conv-db');
+      assert.equal(snapDb.quotaInterrupts.length, 2, '跨会话 quotaInterrupts 应精准捕获前台 + 后台两个中断会话，且排除已恢复和 EOF 会话');
+      const ids = snapDb.quotaInterrupts.map((q) => q.convId).sort();
+      assert.deepEqual(ids, [convA, convB].sort());
+      const bgItem = snapDb.quotaInterrupts.find((q) => q.convId === convB);
+      assert.equal(bgItem.resetMs, ((36 * 60) + 6) * 1000);
+      assert.equal(bgItem.hasExplicitReset, true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+
+  // 4. 运行时产物语法有效且完整包含自动续跑核心状态机、UI 横幅、配额卡与设置入口
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'storm-glass' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /function armQuotaAutoResume\(/);
+  assert.match(runtimeSrc, /function executeQuotaAutoResume\(/);
+  assert.match(runtimeSrc, /function detectDomQuotaBanner\(/);
+  assert.match(runtimeSrc, /function findNativeRetryButton\(/);
+  assert.match(runtimeSrc, /function submitComposerPrompt\(/);
+  assert.match(runtimeSrc, /function renderAutoResumeBanner\(/);
+  assert.match(runtimeSrc, /额度耗尽自动续跑/);
+  assert.match(runtimeSrc, /data-ar-prompt="1"/);
+  assert.match(runtimeSrc, /getAutoResumeState\(/);
+
+  // 5. 深度审查回归保护：跨会话队列、后台中断入队、会话内提示卡片与定点取消、防 RESUMING 卡死、长周期 6h 探测、防短回复误重试、aria-label 标题提取、防 "5h limit" 误解析
+  assert.match(runtimeSrc, /telemetry && Array\.isArray\(telemetry\.quotaInterrupts\)/);
+  assert.match(runtimeSrc, /function isConvAlreadyQueued\(/);
+  assert.match(runtimeSrc, /function readConversationTitleById\(/);
+  assert.match(runtimeSrc, /function renderAutoResumeInlineNotice\(/);
+  assert.match(runtimeSrc, /function cancelQuotaAutoResumeForConv\(/);
+  assert.match(runtimeSrc, /function snoozeQuotaAutoResumeForConv\(/);
+  assert.match(runtimeSrc, /function triggerQuotaAutoResumeForConv\(/);
+  assert.match(runtimeSrc, /ar-inline-notice/);
+  assert.match(runtimeSrc, /取消自动续跑/);
+  assert.match(runtimeSrc, /el\.closest\('\[data-agy-injected\]'\)/);
+  assert.match(runtimeSrc, /const inlineShown = renderAutoResumeInlineNotice\(\)/);
+  assert.match(runtimeSrc, /sideLink\.getAttribute\('aria-label'\)/);
+  assert.match(runtimeSrc, /t\.status === 'RESUMING'/);
+  assert.match(runtimeSrc, /quotaProbeCount/);
+  assert.match(runtimeSrc, /waitedTotalMs < 6 \* 3600000/);
+  assert.match(runtimeSrc, /AUTO_RESUME_QUOTA_ACTION_BTN_RE/);
+  assert.match(runtimeSrc, /const newStepOk = Boolean\(/);
+  assert.match(runtimeSrc, /autoResumeVerifyRunDurationMs >= 1500/);
+  assert.match(runtimeSrc, /typeof navigateToConversation === 'function'/);
+  assert.match(runtimeSrc, /AUTO_RESUME_PURE_DUR_RE\.test\(text\)/);
+  assert.match(runtimeSrc, /streeNativeTitles && streeNativeTitles\.has\(cid\)/);
 });

@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.1.2
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.2.0
  *
  * 完整功能矩阵：
  * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
@@ -106,6 +106,19 @@ export function buildRuntimeScript(initialConfig = {}) {
       const s = Number(initialConfig.attentionMinSec);
       return Number.isFinite(s) && s >= 1 && s <= 120 ? Math.round(s) : 5;
     })(),
+    quotaAutoResume: initialConfig.quotaAutoResume !== false,
+    quotaResumePrompt: typeof initialConfig.quotaResumePrompt === 'string' && initialConfig.quotaResumePrompt.trim()
+      ? initialConfig.quotaResumePrompt.trim().slice(0, 240)
+      : '继续执行刚才因额度不足中断的任务',
+    quotaResumeBufferSec: (() => {
+      const b = Number(initialConfig.quotaResumeBufferSec);
+      return Number.isFinite(b) && b >= 5 && b <= 300 ? Math.round(b) : 20;
+    })(),
+    quotaResumeMaxRetries: (() => {
+      const r = Number(initialConfig.quotaResumeMaxRetries);
+      return Number.isFinite(r) && r >= 1 && r <= 10 ? Math.round(r) : 3;
+    })(),
+    quotaResumeAutoSwitch: initialConfig.quotaResumeAutoSwitch !== false,
     lastGitCwd: typeof initialConfig.lastGitCwd === 'string' ? initialConfig.lastGitCwd.trim().slice(0, 260) : '',
     sidebarTreeMode: initialConfig.sidebarTreeMode === 'tree' ? 'tree' : 'native',
   };
@@ -473,6 +486,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     undo: '<path d="M4.2 6.4H10a3.2 3.2 0 1 1 0 6.4H7.2"/><path d="M6.4 4.1 4.1 6.4l2.3 2.3"/>',
     arrowUp: '<path d="M8 12.6V3.4M4.6 6.8 8 3.4l3.4 3.4"/>',
     arrowDown: '<path d="M8 3.4v9.2M4.6 9.2 8 12.6l3.4-3.4"/>',
+    clock: '<circle cx="8" cy="8" r="5.5" fill="currentColor" fill-opacity="0.10"/><path d="M8 4.8V8l2.3 1.4"/>',
+    play: '<path d="M5.2 3.8 12.4 8l-7.2 4.2V3.8Z" fill="currentColor" fill-opacity="0.22"/>',
   };
 
   function escHtml(s) {
@@ -569,6 +584,19 @@ export function buildRuntimeScript(initialConfig = {}) {
             const s = Number(parsed.attentionMinSec);
             return Number.isFinite(s) && s >= 1 && s <= 120 ? Math.round(s) : PAYLOAD.defaults.attentionMinSec;
           })(),
+          quotaAutoResume: typeof parsed.quotaAutoResume === 'boolean' ? parsed.quotaAutoResume : PAYLOAD.defaults.quotaAutoResume,
+          quotaResumePrompt: typeof parsed.quotaResumePrompt === 'string' && parsed.quotaResumePrompt.trim()
+            ? parsed.quotaResumePrompt.trim().slice(0, 240)
+            : PAYLOAD.defaults.quotaResumePrompt,
+          quotaResumeBufferSec: (() => {
+            const b = Number(parsed.quotaResumeBufferSec);
+            return Number.isFinite(b) && b >= 5 && b <= 300 ? Math.round(b) : PAYLOAD.defaults.quotaResumeBufferSec;
+          })(),
+          quotaResumeMaxRetries: (() => {
+            const r = Number(parsed.quotaResumeMaxRetries);
+            return Number.isFinite(r) && r >= 1 && r <= 10 ? Math.round(r) : PAYLOAD.defaults.quotaResumeMaxRetries;
+          })(),
+          quotaResumeAutoSwitch: typeof parsed.quotaResumeAutoSwitch === 'boolean' ? parsed.quotaResumeAutoSwitch : PAYLOAD.defaults.quotaResumeAutoSwitch,
           lastGitCwd: typeof parsed.lastGitCwd === 'string' ? parsed.lastGitCwd.trim().slice(0, 260) : PAYLOAD.defaults.lastGitCwd,
           sidebarTreeMode: parsed.sidebarTreeMode === 'tree' ? 'tree' : PAYLOAD.defaults.sidebarTreeMode,
         };
@@ -586,7 +614,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   let state = loadState();
   let panelOpen = false;
   let panelTab = 'appearance'; // 'appearance' | 'features' | 'system'
-  const panelAccordions = { visual: false, typography: false, dock: false, dev: false, attention: false };
+  const panelAccordions = { visual: false, typography: false, dock: false, dev: false, attention: false, autoResume: false };
   let vialCardOpen = false;
   let translatedCount = 0;
   let silkEngine = null;
@@ -1009,6 +1037,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     compactedFromTokens: 0,
     compactedSummaryTokens: 0,
     compactCount: 0,
+    quotaInterrupt: null,
+    quotaInterrupts: [],
   };
   let remoteTelemetry = null;
   let lastConvIdPolled = '';
@@ -1303,6 +1333,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       saveOfficialQuotaAnchor(nextAnchor);
       renderVial();
       syncComposerInlineWidgets();
+      if (typeof onOfficialQuotaUpdated === 'function') onOfficialQuotaUpdated(nextAnchor);
       if (prevSig !== nextSig && (!prev.syncedAtMs || now - prev.syncedAtMs > 15000)) {
         const g5 = nextAnchor.gemini?.fiveH?.pct;
         const g7 = nextAnchor.gemini?.weekly?.pct;
@@ -1323,17 +1354,17 @@ export function buildRuntimeScript(initialConfig = {}) {
     let anyCalibrated = false;
     let latestSyncMs = 0;
 
-    const applySlot = (slot, currentWeighted, budget, fallbackPct, fallbackReset) => {
+    const applySlot = (slot, currentWeighted, budget, fallbackPct, fallbackReset, fallbackResetAtMs) => {
       if (!slot || typeof slot.pct !== 'number' || !slot.syncedAtMs) {
-        return { pct: fallbackPct, resetText: fallbackReset, calibrated: false };
+        return { pct: fallbackPct, resetText: fallbackReset, resetAtMs: fallbackResetAtMs || 0, calibrated: false };
       }
       // 超过 7 天未同步自动失效
       if (now - slot.syncedAtMs > 7 * 86400000) {
-        return { pct: fallbackPct, resetText: fallbackReset, calibrated: false };
+        return { pct: fallbackPct, resetText: fallbackReset, resetAtMs: fallbackResetAtMs || 0, calibrated: false };
       }
       // 到达官方重置时间后自动归零刷新
       if (slot.resetAtMs > 0 && now >= slot.resetAtMs) {
-        return { pct: 100, resetText: 'READY', calibrated: false };
+        return { pct: 100, resetText: 'READY', resetAtMs: 0, calibrated: false };
       }
       const deltaW = Math.max(0, (Number(currentWeighted) || 0) - (Number(slot.baseWeighted) || 0));
       const safeBudget = Math.max(1_000_000, Number(budget) || 7_600_000);
@@ -1344,19 +1375,21 @@ export function buildRuntimeScript(initialConfig = {}) {
         : (effPct >= 100 ? 'READY' : fallbackReset);
       anyCalibrated = true;
       if (slot.syncedAtMs > latestSyncMs) latestSyncMs = slot.syncedAtMs;
-      return { pct: effPct, resetText: effReset, calibrated: true };
+      return { pct: effPct, resetText: effReset, resetAtMs: slot.resetAtMs > now ? slot.resetAtMs : (fallbackResetAtMs || 0), calibrated: true };
     };
 
     const pools = rawPools.map((p) => {
       const slotGroup = p.id === 'geminiPro' ? (anchor && anchor.gemini) : (p.id === 'claude' ? (anchor && anchor.claude) : null);
       if (!slotGroup) return p;
-      const r5 = applySlot(slotGroup.fiveH, p.weightedTokens5h, p.softTokenBudget || 7_600_000, p.remainingPct ?? 100, p.resetText || 'READY');
-      const r7 = applySlot(slotGroup.weekly, p.weightedTokens7d, p.weeklySoftTokenBudget || 48_000_000, p.remainingPct7d ?? 100, p.resetText7d || 'READY');
+      const r5 = applySlot(slotGroup.fiveH, p.weightedTokens5h, p.softTokenBudget || 7_600_000, p.remainingPct ?? 100, p.resetText || 'READY', p.resetAtMs || 0);
+      const r7 = applySlot(slotGroup.weekly, p.weightedTokens7d, p.weeklySoftTokenBudget || 48_000_000, p.remainingPct7d ?? 100, p.resetText7d || 'READY', p.resetAtMs7d || 0);
       return Object.assign({}, p, {
         remainingPct: r5.pct,
         resetText: r5.resetText,
+        resetAtMs: r5.resetAtMs,
         remainingPct7d: r7.pct,
         resetText7d: r7.resetText,
+        resetAtMs7d: r7.resetAtMs,
         calibrated5h: r5.calibrated,
         calibrated7d: r7.calibrated,
       });
@@ -1511,6 +1544,10 @@ export function buildRuntimeScript(initialConfig = {}) {
         compactedFromTokens: Number(cur.compactedFromTokens) || 0,
         compactedSummaryTokens: Number(cur.compactedSummaryTokens) || 0,
         compactCount: Number(cur.compactCount) || 0,
+        convId: (remoteTelemetry && remoteTelemetry.conversationId) || '',
+        lastStepTs: Number(cur.lastStepTs) || 0,
+        quotaInterrupt: cur.quotaInterrupt || null,
+        quotaInterrupts: Array.isArray(remoteTelemetry && remoteTelemetry.quotaInterrupts) ? remoteTelemetry.quotaInterrupts : [],
       };
     } else {
       const pct = Math.min(99, Math.max(1, Number(((domEstTokens / maxWindow) * 100).toFixed(1))));
@@ -1541,6 +1578,10 @@ export function buildRuntimeScript(initialConfig = {}) {
         compactedFromTokens: 0,
         compactedSummaryTokens: 0,
         compactCount: 0,
+        convId: '',
+        lastStepTs: 0,
+        quotaInterrupt: null,
+        quotaInterrupts: Array.isArray(remoteTelemetry && remoteTelemetry.quotaInterrupts) ? remoteTelemetry.quotaInterrupts : [],
       };
     }
     return telemetry;
@@ -1564,6 +1605,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         mergeTelemetrySnapshot();
         renderVial();
         syncComposerInlineWidgets();
+        if (typeof tickAutoResume === 'function') tickAutoResume();
       }
     } catch (_) {
     } finally {
@@ -1755,6 +1797,7 @@ export function buildRuntimeScript(initialConfig = {}) {
         }
         syncPromptTimeline();
         tickAttentionState();
+        if (typeof tickAutoResume === 'function') tickAutoResume();
         scanOfficialUsagePopover();
         syncSidebarTreeUI();
         scheduleTopBarLayoutSync();
@@ -1963,6 +2006,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       cleanupReadingLayout();
       cleanupSidebarTree();
       syncSilkWavesBackground();
+      if (typeof renderAutoResumeBanner === 'function') renderAutoResumeBanner();
       if (hasNativeBridge()) {
         try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: 'auto' })); } catch (_) {}
       }
@@ -1991,6 +2035,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     if (hasNativeBridge()) {
       try { window.__agyNativeBridge(JSON.stringify({ action: 'sync-color-scheme', mode: theme.mode })); } catch (_) {}
     }
+    if (typeof renderAutoResumeBanner === 'function') renderAutoResumeBanner();
   }
 
   function applyI18n() {
@@ -2847,6 +2892,98 @@ export function buildRuntimeScript(initialConfig = {}) {
       z-index: 2147483647;
     }
     .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+
+    .ar-banner {
+      position: fixed;
+      left: 50%;
+      top: 50px;
+      transform: translateX(-50%) translateY(-8px);
+      width: max-content;
+      max-width: min(600px, calc(100vw - 28px));
+      padding: 7px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--d-border);
+      background: var(--d-panel-bg);
+      color: var(--d-fg);
+      backdrop-filter: blur(18px);
+      box-shadow: var(--d-shadow);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: auto;
+      z-index: 2147483642;
+      animation: popIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ar-banner.below-hud { top: 86px; }
+    .ar-banner.open { display: flex; transform: translateX(-50%) translateY(0); }
+    .ar-banner.armed { border-color: rgba(245, 158, 11, 0.55); }
+    .ar-banner.deferred { border-color: rgba(96, 165, 250, 0.55); }
+    .ar-banner.resuming { border-color: rgba(52, 211, 153, 0.62); }
+    .ar-banner.failed { border-color: rgba(244, 63, 94, 0.62); }
+    .ar-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .ar-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      background: #F59E0B;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.72);
+    }
+    .ar-banner.deferred .ar-dot { background: #60A5FA; box-shadow: 0 0 8px rgba(96, 165, 250, 0.72); }
+    .ar-banner.resuming .ar-dot { background: #34D399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.78); }
+    .ar-banner.failed .ar-dot { background: #F43F5E; box-shadow: 0 0 8px rgba(244, 63, 94, 0.78); }
+    .ar-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ar-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; line-height: 1.25; }
+    .ar-title { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--d-fg); }
+    .ar-cd {
+      font-family: ui-monospace, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: #F59E0B;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.14);
+    }
+    .ar-banner.deferred .ar-cd { color: #60A5FA; background: rgba(96, 165, 250, 0.14); }
+    .ar-eta { font-size: 11px; color: var(--d-muted); }
+    .ar-sub {
+      font-size: 10.8px;
+      color: var(--d-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 390px;
+    }
+    .ar-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .ar-btn {
+      border: 1px solid var(--d-border);
+      background: var(--d-card-bg);
+      color: var(--d-fg);
+      font-size: 11px;
+      font-weight: 550;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: border-color 130ms ease, background 130ms ease, color 130ms ease;
+    }
+    .ar-btn:hover { border-color: var(--d-accent); background: var(--d-accent-soft); }
+    .ar-btn.primary { background: var(--d-accent); border-color: var(--d-accent); color: var(--d-accent-fg); font-weight: 600; }
+    .ar-btn.primary:hover { filter: brightness(1.06); }
+    .ar-vial-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+    .top-quota-pill.has-resume { border-color: rgba(245, 158, 11, 0.65) !important; }
+    .top-quota-ar-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #F59E0B;
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.85);
+      flex-shrink: 0;
+    }
   \` + PAYLOAD.opticalShadowCss;
   shadow.appendChild(dockStyle);
 
@@ -3291,6 +3428,29 @@ export function buildRuntimeScript(initialConfig = {}) {
   toastEl.className = 'toast';
   shadow.appendChild(toastEl);
 
+  const autoResumeBanner = document.createElement('div');
+  autoResumeBanner.className = 'ar-banner';
+  autoResumeBanner.setAttribute('role', 'status');
+  autoResumeBanner.setAttribute('aria-live', 'polite');
+  shadow.appendChild(autoResumeBanner);
+
+  autoResumeBanner.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-ar-act]') : null;
+    if (!btn) return;
+    e.stopPropagation();
+    const act = btn.getAttribute('data-ar-act');
+    if (act === 'now') {
+      executeQuotaAutoResume(true);
+    } else if (act === 'snooze') {
+      snoozeQuotaAutoResume(5 * 60 * 1000);
+    } else if (act === 'cancel') {
+      cancelQuotaAutoResume('已取消额度恢复自动续跑', true);
+    } else if (act === 'goto') {
+      const t = autoResumeStore.task;
+      if (t && t.convId) switchToConversationById(t.convId);
+    }
+  });
+
   const cursorGlow = shadow.getElementById('agy-cursor-glow');
 
   let toastTimer = null;
@@ -3721,13 +3881,15 @@ export function buildRuntimeScript(initialConfig = {}) {
   function onVisibilityChange() {
     updateOpticalLayerState();
     if (document.visibilityState === 'visible') {
-      if (state.showVial || state.showTopQuota || state.showComposerWidgets) refreshRemoteTelemetry(true);
+      if (state.showVial || state.showTopQuota || state.showComposerWidgets || state.quotaAutoResume) refreshRemoteTelemetry(true);
       if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') refreshSessionTree(false);
       if (state.theme !== 'native' && !isReadingLayoutBound()) syncReadingLayout();
       scheduleTopBarLayoutSync();
       onWindowFocusAttention();
+      if (typeof tickAutoResume === 'function') tickAutoResume();
     } else {
       tickAttentionState();
+      if (typeof tickAutoResume === 'function') tickAutoResume();
     }
   }
 
@@ -4476,6 +4638,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
     } finally {
       isUpdatingInjected = false;
+    }
+    if (typeof renderAutoResumeBanner === 'function') {
+      renderAutoResumeBanner();
     }
   }
 
@@ -5357,6 +5522,1405 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
   }
 
+  // ---------------- F9 额度用尽中断 → 等待额度恢复自动续跑引擎 ----------------
+  const AUTO_RESUME_KEY = 'agy_theme_suite_auto_resume_v1';
+  const AUTO_RESUME_QUOTA_RE = /(?:resource[_\\s-]?exhausted|resource\\s+has\\s+been\\s+exhausted|insufficient[_\\s-]?g1[_\\s-]?credits(?:[_\\s-]?balance)?|(?:ai\\s+)?credits?\\s+balance\\s+is\\s+too\\s+low|(?:insufficient|not\\s+enough)\\s+(?:ai\\s+)?credits?|\\b(?:http|code|status)\\s*429\\b|exhausted\\s+your\\s+capacity|(?:individual\\s+|model\\s+)?quota\\s+(?:exceeded|exhausted|depleted|reached|limit\\s+exceeded)|(?:usage|rate|5[\\s-]?h(?:our)?|weekly)\\s+limit\\s+(?:exceeded|reached|exhausted|hit)|(?:reached|hit|exceeded|exhausted)\\s+(?:your\\s+)?(?:[\\w\\s-]{0,24})?(?:quota|capacity|limit)|out\\s+of\\s+(?:quota|credits|capacity)|too\\s+many\\s+requests|额度已(?:用尽|耗尽)|配额已(?:用尽|耗尽)|额度不足|配额不足|积分不足|余额不足|达到(?:配额|额度|使用)上限|超出(?:配额|额度|速率)限制)/i;
+  const AUTO_RESUME_PURE_DUR_RE = /^[\\s<]*(?:\\d+\\s*(?:天|days?|d(?![a-z])|小时|hours?|hrs?|h(?![a-z])|分钟|minutes?|mins?|m(?!s\\b|[a-z])|秒钟?|seconds?|secs?|s(?![a-z]))[\\s,]*)+$/i;
+  const AUTO_RESUME_RETRY_BTN_RE = /^(?:Retry|Try again|重试|重新尝试)$/i;
+  const AUTO_RESUME_QUOTA_ACTION_BTN_RE = /^(?:Retry|Try again|Add credits|Manage quota|Upgrade|重试|重新尝试|充值|升级)$/i;
+
+  function loadAutoResumeStore() {
+    try {
+      const raw = localStorage.getItem(AUTO_RESUME_KEY);
+      if (!raw) return { task: null, queue: [], dismissed: [] };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return { task: null, queue: [], dismissed: [] };
+      const dismissed = Array.isArray(parsed.dismissed)
+        ? parsed.dismissed.filter((s) => typeof s === 'string').slice(-40)
+        : [];
+      const now = Date.now();
+      const sanitizeTask = (t) => {
+        if (!t || typeof t !== 'object' || !t.convId) return null;
+        if (now - (Number(t.detectedAtMs) || 0) > 24 * 3600000) return null;
+        if (t.status === 'RESUMING') {
+          t.status = 'ARMED';
+          t.resumeAtMs = Math.max(now + 5000, Number(t.resumeAtMs) || 0);
+          t.deferReason = '页面重载后已自动恢复续跑排期';
+        } else if (t.status === 'VERIFYING' && now - (Number(t.firedAtMs) || 0) > 30000) {
+          t.status = 'ARMED';
+          t.resumeAtMs = now + 5000;
+        }
+        return t;
+      };
+      let task = sanitizeTask(parsed.task);
+      const queue = Array.isArray(parsed.queue)
+        ? parsed.queue.map(sanitizeTask).filter((t) => Boolean(t) && (!task || t.convId !== task.convId)).slice(0, 8)
+        : [];
+      if (!task && queue.length > 0) {
+        task = queue.shift();
+      }
+      return { task, queue, dismissed };
+    } catch (_) {
+      return { task: null, queue: [], dismissed: [] };
+    }
+  }
+
+  let autoResumeStore = loadAutoResumeStore();
+  let autoResumeTicker = null;
+  let autoResumeLastRunning = false;
+  let autoResumePostStopTimer = null;
+  let autoResumeExecuting = false;
+  let autoResumePageMountedAt = Date.now();
+  let autoResumeLastBannerSig = '';
+  let autoResumeLastInlineSig = '';
+  let autoResumeVerifyRunSeenAt = 0;
+  let autoResumeVerifyRunDurationMs = 0;
+  let autoResumeLastStartedConvId = '';
+  let autoResumeLastStartedAt = 0;
+
+  function saveAutoResumeStore() {
+    try {
+      const payload = {
+        task: autoResumeStore.task || null,
+        queue: Array.isArray(autoResumeStore.queue) ? autoResumeStore.queue.slice(0, 8) : [],
+        dismissed: Array.isArray(autoResumeStore.dismissed) ? autoResumeStore.dismissed.slice(-40) : [],
+      };
+      localStorage.setItem(AUTO_RESUME_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function isConvAlreadyQueued(convId) {
+    const cid = String(convId || '').trim();
+    if (!cid) return false;
+    if (autoResumeStore.task && autoResumeStore.task.convId === cid) return true;
+    return Array.isArray(autoResumeStore.queue) && autoResumeStore.queue.some((t) => t && t.convId === cid);
+  }
+
+  function isQuotaErrorText(rawText) {
+    const s = String(rawText || '').trim();
+    if (!s) return false;
+    return AUTO_RESUME_QUOTA_RE.test(s);
+  }
+
+  function parseQuotaWaitMsFromText(rawText, nowMs) {
+    const now = Number(nowMs) || Date.now();
+    const text = String(rawText || '').trim();
+    if (!text) return 0;
+
+    // 1. 相对倒计时解析（严格要求引导词或纯时长字符串，绝不把 "5h limit" 误解析成 5 小时倒计时）
+    const cueMatch = text.match(/(?:resets?\\s+(?:after|in)|will\\s+(?:fully\\s+)?(?:reset|refresh)\\s+(?:after|in)|try\\s+again\\s+in|available\\s+(?:again\\s+)?in|wait\\s+|重置倒计时\\s*[:：]|将在\\s*)([^\\r\\n.;!?，。；！？]{1,48})/i);
+    let seg = '';
+    if (cueMatch) {
+      seg = cueMatch[1].trim();
+    } else if (text.length <= 36 && AUTO_RESUME_PURE_DUR_RE.test(text)) {
+      seg = text;
+    }
+    if (seg) {
+      if (/^<\\s*1\\s*(?:m|min|分钟)/i.test(seg)) return 60000;
+      let totalMs = 0;
+      const dM = seg.match(/(\\d+)\\s*(?:天|days?|d(?![a-z]))/i);
+      const hM = seg.match(/(\\d+)\\s*(?:小时|hours?|hrs?|h(?![a-z]))/i);
+      const mM = seg.match(/(\\d+)\\s*(?:分钟|minutes?|mins?|m(?!s\\b|[a-z]))/i);
+      const sM = seg.match(/(\\d+)\\s*(?:秒钟?|seconds?|secs?|s(?![a-z]))/i);
+      if (dM) totalMs += Number(dM[1]) * 86400000;
+      if (hM) totalMs += Number(hM[1]) * 3600000;
+      if (mM) totalMs += Number(mM[1]) * 60000;
+      if (sM) totalMs += Number(sM[1]) * 1000;
+      if (totalMs > 0 && Number.isFinite(totalMs)) {
+        return Math.min(8 * 86400000, totalMs);
+      }
+    }
+
+    // 2. 绝对时刻解析（如 at 14:35 / until 2:35 PM / 于 14:35）
+    const clockMatch = text.match(/(?:reset(?:s)?\\s+at|available\\s+(?:again\\s+)?at|until|at|于)\\s*(\\d{1,2}):(\\d{2})(?:\\s*(AM|PM))?/i);
+    if (clockMatch) {
+      let hh = Number(clockMatch[1]);
+      const mm = Number(clockMatch[2]);
+      const ampm = String(clockMatch[3] || '').toUpperCase();
+      if (ampm === 'PM' && hh < 12) hh += 12;
+      if (ampm === 'AM' && hh === 12) hh = 0;
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        const target = new Date(now);
+        target.setHours(hh, mm, 0, 0);
+        if (target.getTime() <= now + 5000) {
+          target.setDate(target.getDate() + 1);
+        }
+        const diff = target.getTime() - now;
+        if (diff > 0 && diff <= 24 * 3600000) return diff;
+      }
+    }
+    return 0;
+  }
+
+  function formatExactCountdown(ms) {
+    const safe = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    const hrs = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    if (hrs > 0) return pad(hrs) + ':' + pad(mins) + ':' + pad(secs);
+    return pad(mins) + ':' + pad(secs);
+  }
+
+  function formatResumeClock(tsMs) {
+    try {
+      const target = new Date(tsMs);
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const hm = pad(target.getHours()) + ':' + pad(target.getMinutes());
+      const sameDay = target.getFullYear() === now.getFullYear() && target.getMonth() === now.getMonth() && target.getDate() === now.getDate();
+      return sameDay ? hm : ('明日 ' + hm);
+    } catch (_) {
+      return '--:--';
+    }
+  }
+
+  function readConversationTitleById(targetConvId) {
+    const cid = String(targetConvId || extractConversationId() || '').trim();
+    try {
+      if (cid) {
+        if (streeNativeTitles && streeNativeTitles.has(cid)) {
+          const cached = String(streeNativeTitles.get(cid) || '').trim();
+          if (cached && cached.length <= 80) return cached;
+        }
+        const sideLink = document.querySelector('.bg-sidebar a[href*="/c/' + cid + '"], a[href*="/c/' + cid + '"]');
+        if (sideLink && !sideLink.closest('#' + HOST_ID)) {
+          const ariaLabel = String(sideLink.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ');
+          if (ariaLabel && ariaLabel.length <= 80) return ariaLabel;
+          const rawLinkTxt = String(sideLink.textContent || '').trim().replace(/\\s+/g, ' ');
+          if (rawLinkTxt && rawLinkTxt.length <= 80) return rawLinkTxt;
+          const rowEl = sideLink.closest('[role="listitem"], li, div');
+          if (rowEl) {
+            const rowTxt = String(rowEl.textContent || '').trim().replace(/\\s+/g, ' ')
+              .replace(/\\s*(?:Ctrl\\+\\d+\\s*)?(?:\\d+[smhdw]|just now|刚刚)\\s*$/i, '').trim();
+            if (rowTxt && rowTxt.length <= 80) return rowTxt;
+          }
+        }
+      }
+      if (!targetConvId || cid === extractConversationId()) {
+        const docTitle = String(document.title || '').replace(/\\s*-\\s*Antigravity\\s*$/i, '').trim();
+        if (docTitle && docTitle.length <= 80 && !/^Antigravity$/i.test(docTitle)) {
+          return docTitle;
+        }
+      }
+    } catch (_) {}
+    return cid ? ('对话 ' + cid.slice(0, 8)) : '当前对话';
+  }
+
+  function readCurrentConversationTitle() {
+    return readConversationTitleById(extractConversationId());
+  }
+
+  function isElementInChatProse(el) {
+    if (!el || !el.closest) return true;
+    return Boolean(
+      el.closest('#' + HOST_ID) ||
+      el.closest('[data-agy-injected]') ||
+      el.closest('.bg-sidebar') ||
+      el.closest('[data-testid="user-message-bubble"]') ||
+      el.closest('.agy-user-bubble') ||
+      el.closest('.prose') ||
+      el.closest('.markdown-body') ||
+      el.closest('pre, code, .monaco-editor')
+    );
+  }
+
+  function findNativeRetryButton() {
+    const pane = getActiveChatPane();
+    if (!pane) return null;
+    const btns = pane.querySelectorAll('button');
+    for (let i = btns.length - 1; i >= 0; i--) {
+      const b = btns[i];
+      if (!b || b.disabled || b.offsetParent === null) continue;
+      if (isElementInChatProse(b) || b.closest('.surface-composer-card')) continue;
+      const txt = String(b.textContent || '').trim();
+      const aria = String(b.getAttribute('aria-label') || '').trim();
+      const tid = String(b.getAttribute('data-testid') || '').trim();
+      const looksRetry = AUTO_RESUME_RETRY_BTN_RE.test(txt) || AUTO_RESUME_RETRY_BTN_RE.test(aria) || /retry/i.test(tid);
+      if (!looksRetry) continue;
+      // 校验附近错误卡片确实与配额/错误相关，避免误点无关按钮
+      let cur = b.parentElement;
+      for (let d = 0; d < 4 && cur && cur !== pane; d++) {
+        const boxTxt = String(cur.textContent || '').trim();
+        if (boxTxt.length >= 12 && boxTxt.length <= 720) {
+          if (isQuotaErrorText(boxTxt) || /retry/i.test(tid)) {
+            return b;
+          }
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return null;
+  }
+
+  function detectDomQuotaBanner() {
+    const pane = getActiveChatPane();
+    if (!pane) return null;
+    const candidates = pane.querySelectorAll(
+      '[role="alert"], [data-testid*="error"], [data-testid*="quota"], [data-testid*="limit"], [data-testid*="rate-limit"], [data-testid*="banner"], [class*="destructive"], [class*="error"], [class*="warning"], [class*="red-"], [class*="amber-"]'
+    );
+    let bestEl = null;
+    let bestText = '';
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const el = candidates[i];
+      if (!el || el.offsetParent === null) continue;
+      if (isElementInChatProse(el)) continue;
+      const txt = String(el.textContent || '').trim().replace(/\\s+/g, ' ');
+      if (txt.length < 12 || txt.length > 620) continue;
+      if (!isQuotaErrorText(txt)) continue;
+      // 优先选最紧凑的具体错误块
+      if (!bestEl || txt.length < bestText.length) {
+        bestEl = el;
+        bestText = txt;
+      }
+    }
+    if (!bestEl) {
+      // 兜底：若存在原生 Retry / Add credits / Upgrade 按钮且其父卡片包含配额耗尽文案
+      const actionBtns = pane.querySelectorAll('button');
+      for (let i = actionBtns.length - 1; i >= 0 && !bestEl; i--) {
+        const b = actionBtns[i];
+        if (!b || b.offsetParent === null || isElementInChatProse(b) || b.closest('.surface-composer-card')) continue;
+        const bTxt = String(b.textContent || '').trim();
+        const bAria = String(b.getAttribute('aria-label') || '').trim();
+        const bTid = String(b.getAttribute('data-testid') || '').trim();
+        if (!AUTO_RESUME_QUOTA_ACTION_BTN_RE.test(bTxt) && !AUTO_RESUME_QUOTA_ACTION_BTN_RE.test(bAria) && !/retry|credit|quota/i.test(bTid)) continue;
+        let cur = b.parentElement;
+        for (let d = 0; d < 5 && cur && cur !== pane; d++) {
+          const txt = String(cur.textContent || '').trim().replace(/\\s+/g, ' ');
+          if (txt.length >= 12 && txt.length <= 620 && isQuotaErrorText(txt)) {
+            bestEl = cur;
+            bestText = txt;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
+    if (!bestEl) return null;
+    const resetMs = parseQuotaWaitMsFromText(bestText, Date.now());
+    const retryBtn = findNativeRetryButton();
+    const normSig = bestText.replace(/\\d+/g, '#').slice(0, 96);
+    return {
+      text: bestText.slice(0, 220),
+      resetMs,
+      hasRetryBtn: Boolean(retryBtn),
+      signature: 'dom:' + extractConversationId() + ':' + normSig,
+    };
+  }
+
+  function getActivePoolIdForResume() {
+    const raw = String((readNativeModelEffort().modelName || '') + ' ' + (telemetry.model || '')).toLowerCase();
+    if (/claude|\\bgpt\\b|\\bfable\\b/.test(raw)) return 'claude';
+    if (/flash|hydrogen|lite/.test(raw)) return 'geminiFlash';
+    return 'geminiPro';
+  }
+
+  function resolveQuotaResetTarget(detectedResetMs, poolId, explicitResetAtMs) {
+    const now = Date.now();
+    const bufMs = Math.max(5, Number(state.quotaResumeBufferSec) || 20) * 1000;
+    if (explicitResetAtMs && explicitResetAtMs > now) {
+      return { resetAtMs: explicitResetAtMs, resumeAtMs: explicitResetAtMs + bufMs, source: 'error' };
+    }
+    if (detectedResetMs && detectedResetMs > 0) {
+      const rAt = now + detectedResetMs;
+      return { resetAtMs: rAt, resumeAtMs: rAt + bufMs, source: 'error' };
+    }
+    const cal = getCalibratedQuotaView(telemetry);
+    const poolObj = (cal.pools || []).find((p) => p.id === poolId) || cal.primaryPool;
+    if (poolObj && poolObj.calibrated5h && poolObj.resetAtMs && poolObj.resetAtMs > now) {
+      return { resetAtMs: poolObj.resetAtMs, resumeAtMs: poolObj.resetAtMs + bufMs, source: 'official' };
+    }
+    if (poolObj && poolObj.resetAtMs && poolObj.resetAtMs > now && (poolObj.resetAtMs - now) <= 5.2 * 3600000) {
+      return { resetAtMs: poolObj.resetAtMs, resumeAtMs: poolObj.resetAtMs + bufMs, source: 'local-5h' };
+    }
+    // 无法获知精确重置时间时，采用 5 分钟智能探测续跑
+    const probeMs = 5 * 60 * 1000;
+    return { resetAtMs: now + probeMs, resumeAtMs: now + probeMs, source: 'probe' };
+  }
+
+  function dismissAutoResumeSignature(sig) {
+    if (!sig) return;
+    if (!Array.isArray(autoResumeStore.dismissed)) autoResumeStore.dismissed = [];
+    if (!autoResumeStore.dismissed.includes(sig)) {
+      autoResumeStore.dismissed.push(sig);
+      if (autoResumeStore.dismissed.length > 30) {
+        autoResumeStore.dismissed = autoResumeStore.dismissed.slice(-30);
+      }
+    }
+  }
+
+  function isSignatureDismissed(sig) {
+    return Boolean(sig && Array.isArray(autoResumeStore.dismissed) && autoResumeStore.dismissed.includes(sig));
+  }
+
+  function ensureAutoResumeTicker() {
+    if (autoResumeTicker) return;
+    autoResumeTicker = setInterval(() => {
+      tickAutoResume();
+    }, 1000);
+  }
+
+  function stopAutoResumeTicker() {
+    if (autoResumeTicker) {
+      clearInterval(autoResumeTicker);
+      autoResumeTicker = null;
+    }
+    if (autoResumePostStopTimer) {
+      clearTimeout(autoResumePostStopTimer);
+      autoResumePostStopTimer = null;
+    }
+  }
+
+  function armQuotaAutoResume(opts = {}) {
+    const now = Date.now();
+    const convId = String(opts.convId || extractConversationId() || '').trim();
+    if (!convId) {
+      if (opts.manual) showToast('请先进入一个具体对话后再预约自动续跑');
+      return null;
+    }
+    const poolId = opts.poolId || getActivePoolIdForResume();
+    const modelName = opts.modelName || readNativeModelEffort().modelName || telemetry.modelDisplay || '当前模型';
+    let target;
+    if (opts.waitMs && Number(opts.waitMs) > 0) {
+      const wait = Math.max(5000, Number(opts.waitMs));
+      target = { resetAtMs: now + wait, resumeAtMs: now + wait, source: opts.manual ? 'manual' : 'error' };
+    } else {
+      target = resolveQuotaResetTarget(opts.resetMs || 0, poolId, opts.resetAtMs || 0);
+    }
+    const task = {
+      id: 'ar_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+      convId,
+      convTitle: opts.convTitle || readConversationTitleById(convId),
+      poolId,
+      modelName,
+      detectedAtMs: now,
+      resetAtMs: target.resetAtMs,
+      resumeAtMs: target.resumeAtMs,
+      resetSource: target.source,
+      reason: opts.reason || (opts.manual ? '手动预约额度恢复续跑' : '检测到模型额度耗尽中断'),
+      errorSnippet: String(opts.errorSnippet || '').slice(0, 220),
+      stepIdx: Number(opts.stepIdx) || 0,
+      hasExplicitReset: Boolean(opts.hasExplicitReset || (opts.resetMs && opts.resetMs > 0) || (opts.resetAtMs && opts.resetAtMs > now)),
+      isCreditsLow: Boolean(opts.isCreditsLow),
+      attempt: 0,
+      quotaProbeCount: 0,
+      maxRetries: Math.max(1, Number(state.quotaResumeMaxRetries) || 3),
+      status: 'ARMED',
+      deferReason: '',
+      signature: opts.signature || ('manual:' + convId + ':' + now),
+      firedAtMs: 0,
+      baselineStepIdx: Number(opts.stepIdx) || 0,
+      method: '',
+      manual: Boolean(opts.manual),
+      armedWhileRunning: Boolean(convId === extractConversationId() && isAgentRunningNow()),
+    };
+    if (!Array.isArray(autoResumeStore.queue)) autoResumeStore.queue = [];
+    if (autoResumeStore.task && !opts.manual) {
+      if (isConvAlreadyQueued(convId)) return autoResumeStore.task;
+      if (autoResumeStore.queue.length < 8) {
+        autoResumeStore.queue.push(task);
+        saveAutoResumeStore();
+        ensureAutoResumeTicker();
+        renderAutoResumeBanner();
+        renderVial();
+        if (panelOpen) renderDock();
+        showToast('后台会话「' + task.convTitle + '」因额度中断，已加入续跑队列（共 ' + (1 + autoResumeStore.queue.length) + ' 个）');
+      }
+      return task;
+    }
+    // 手动预约时若该 convId 原先在 queue 里则移除防重复
+    autoResumeStore.queue = autoResumeStore.queue.filter((t) => t && t.convId !== convId);
+    autoResumeStore.task = task;
+    saveAutoResumeStore();
+    ensureAutoResumeTicker();
+    renderAutoResumeBanner();
+    renderVial();
+    if (panelOpen) renderDock();
+    const etaStr = formatExactCountdown(task.resumeAtMs - now) + '（预计 ' + formatResumeClock(task.resumeAtMs) + '）';
+    showToast((opts.manual ? '已预约额度恢复自动续跑 · ' : '检测到额度用尽，已自动排期续跑 · ') + etaStr);
+    return task;
+  }
+
+  function cancelQuotaAutoResume(toastMsg, markDismissed = true, clearAll = false) {
+    const prev = autoResumeStore.task;
+    if (prev && markDismissed && prev.signature) {
+      dismissAutoResumeSignature(prev.signature);
+    }
+    if (!Array.isArray(autoResumeStore.queue)) autoResumeStore.queue = [];
+    if (clearAll) {
+      for (const q of autoResumeStore.queue) {
+        if (q && markDismissed && q.signature) dismissAutoResumeSignature(q.signature);
+      }
+      autoResumeStore.queue = [];
+      autoResumeStore.task = null;
+    } else if (autoResumeStore.queue.length > 0) {
+      const nextTask = autoResumeStore.queue.shift();
+      // 若上一个任务刚刚成功触发续跑，给下一个排队任务留 12 秒错峰缓冲再切页
+      const now = Date.now();
+      if (autoResumeLastStartedConvId && prev && prev.convId === autoResumeLastStartedConvId) {
+        nextTask.resumeAtMs = Math.max(Number(nextTask.resumeAtMs) || 0, now + 12000);
+        nextTask.resetAtMs = Math.max(Number(nextTask.resetAtMs) || 0, nextTask.resumeAtMs);
+      }
+      autoResumeStore.task = nextTask;
+    } else {
+      autoResumeStore.task = null;
+    }
+    autoResumeVerifyRunSeenAt = 0;
+    autoResumeVerifyRunDurationMs = 0;
+    saveAutoResumeStore();
+    renderAutoResumeBanner();
+    renderVial();
+    if (panelOpen) renderDock();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function snoozeQuotaAutoResume(extraMs) {
+    const task = autoResumeStore.task;
+    if (!task) return;
+    const add = Math.max(60000, Number(extraMs) || 300000);
+    const base = Math.max(Date.now(), Number(task.resumeAtMs) || Date.now());
+    task.resumeAtMs = base + add;
+    task.resetAtMs = task.resumeAtMs;
+    task.status = 'ARMED';
+    task.deferReason = '';
+    saveAutoResumeStore();
+    renderAutoResumeBanner();
+    renderVial();
+    if (panelOpen) renderDock();
+    showToast('已延后自动续跑至 ' + formatResumeClock(task.resumeAtMs));
+  }
+
+  function onOfficialQuotaUpdated(anchor) {
+    const allTasks = [];
+    if (autoResumeStore.task) allTasks.push(autoResumeStore.task);
+    if (Array.isArray(autoResumeStore.queue)) {
+      for (const q of autoResumeStore.queue) if (q) allTasks.push(q);
+    }
+    if (allTasks.length === 0 || !anchor) return;
+    const now = Date.now();
+    const bufMs = Math.max(5, Number(state.quotaResumeBufferSec) || 20) * 1000;
+    let changed = false;
+    let recoveredPct = 0;
+    for (const task of allTasks) {
+      if (task.status !== 'ARMED' && task.status !== 'DEFERRED') continue;
+      const slotGroup = task.poolId === 'claude' ? anchor.claude : anchor.gemini;
+      const fiveH = slotGroup && slotGroup.fiveH;
+      const weekly = slotGroup && slotGroup.weekly;
+      if (!fiveH || !fiveH.syncedAtMs) continue;
+      // 若在中断后刷新官方用量发现 5h 额度已恢复（>=5%）且周配额非 0，提前解除等待立即续跑
+      const weeklyOk = !weekly || typeof weekly.pct !== 'number' || weekly.pct > 0;
+      if (fiveH.syncedAtMs > task.detectedAtMs + 3000 && typeof fiveH.pct === 'number' && fiveH.pct >= 5 && weeklyOk) {
+        task.resumeAtMs = now + 2000;
+        task.resetSource = 'official';
+        recoveredPct = fiveH.pct;
+        changed = true;
+        continue;
+      }
+      // 若此前仅靠探测/本地估算，官方用量提供了精确倒计时则自动校准
+      if (fiveH.pct === 0 && fiveH.resetAtMs > now && task.resetSource !== 'error' && !task.manual) {
+        task.resetAtMs = fiveH.resetAtMs;
+        task.resumeAtMs = fiveH.resetAtMs + bufMs;
+        task.resetSource = 'official';
+        changed = true;
+      } else if (weekly && weekly.pct === 0 && weekly.resetAtMs > now && task.resetSource !== 'error' && !task.manual) {
+        task.resetAtMs = weekly.resetAtMs;
+        task.resumeAtMs = weekly.resetAtMs + bufMs;
+        task.resetSource = 'official';
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveAutoResumeStore();
+      renderAutoResumeBanner();
+      if (recoveredPct > 0) {
+        showToast('官方用量显示额度已恢复（' + recoveredPct + '%），即将自动续跑');
+      }
+    }
+  }
+
+  async function switchToConversationById(convId) {
+    const safeId = String(convId || '').trim();
+    if (!safeId) return false;
+    if (extractConversationId() === safeId) return true;
+    try {
+      if (typeof navigateToConversation === 'function') {
+        navigateToConversation(safeId);
+      } else {
+        const links = Array.from(document.querySelectorAll('a[href*="/c/' + safeId + '"]'))
+          .filter((el) => !el.closest('#' + HOST_ID));
+        if (!links[0]) return false;
+        links[0].click();
+      }
+    } catch (_) {
+      return false;
+    }
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+    for (let i = 0; i < 24; i++) {
+      await sleep(100);
+      if (extractConversationId() === safeId && getComposerInputEl()) {
+        await sleep(180);
+        return true;
+      }
+    }
+    return extractConversationId() === safeId;
+  }
+
+  function findNativeComposerSendButton() {
+    const card = document.querySelector('.surface-composer-card');
+    if (!card) return null;
+    const btns = Array.from(card.querySelectorAll('button')).filter((b) => {
+      if (!b || b.disabled || b.offsetParent === null) return false;
+      if (b.hasAttribute('data-agy-injected')) return false;
+      const tid = String(b.getAttribute('data-testid') || '');
+      if (/(?:voice|add-context|model-selector|permissions-selector|cancel|stop)/i.test(tid)) return false;
+      return true;
+    });
+    for (const b of btns) {
+      const tid = String(b.getAttribute('data-testid') || '');
+      const aria = String(b.getAttribute('aria-label') || '');
+      const typeAttr = String(b.getAttribute('type') || '');
+      if (typeAttr === 'submit' || /send|submit/i.test(tid) || /send|submit|发送|提交/i.test(aria)) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  async function submitComposerPrompt(promptText) {
+    const clean = String(promptText || '').trim();
+    if (!clean) return { ok: false, reason: '续跑提示词为空' };
+    const ed = getComposerInputEl();
+    if (!ed) return { ok: false, reason: '未找到对话输入框' };
+    const existing = readComposerDraftText(ed);
+    if (existing.length > 0) {
+      return { ok: false, deferred: true, reason: '输入框存在未发送草稿，清空后自动续跑' };
+    }
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+    try {
+      ed.focus();
+      if (ed.tagName === 'TEXTAREA' || ed.tagName === 'INPUT') {
+        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ed), 'value')?.set;
+        if (setter) setter.call(ed, clean);
+        else ed.value = clean;
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel) {
+          const range = document.createRange();
+          range.selectNodeContents(ed);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        let okExec = false;
+        try {
+          if (document.execCommand) okExec = document.execCommand('insertText', false, clean);
+        } catch (_) {}
+        if (!okExec) {
+          ed.textContent = clean;
+          try {
+            ed.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: clean }));
+          } catch (_) {
+            ed.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+      }
+      await sleep(160);
+      const sendBtn = findNativeComposerSendButton();
+      if (sendBtn) {
+        sendBtn.click();
+        return { ok: true, method: 'composer-btn' };
+      }
+      const enterEv = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true,
+      });
+      ed.dispatchEvent(enterEv);
+      return { ok: true, method: 'composer-enter' };
+    } catch (err) {
+      return { ok: false, reason: '自动发送失败：' + (err && err.message ? err.message : '未知错误') };
+    }
+  }
+
+  function notifyAutoResumeEvent(title, body, kind) {
+    if (state.attentionSound) {
+      playAttentionChime(kind === 'failed' ? 'waiting' : 'completed');
+    }
+    if (state.attentionNotify && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        const n = new Notification(title, { body, silent: true, tag: 'agy-auto-resume-' + kind });
+        n.onclick = () => {
+          try { n.close(); } catch (_) {}
+          if (hasNativeBridge()) callNativeBridge('wake-window', {}).catch(() => {});
+          try { window.focus(); } catch (_) {}
+        };
+      } catch (_) {}
+    }
+  }
+
+  async function executeQuotaAutoResume(manualTrigger) {
+    const task = autoResumeStore.task;
+    if (!task || autoResumeExecuting) return false;
+    autoResumeExecuting = true;
+    try {
+      const curCid = extractConversationId();
+      // 若当前所在会话是我们刚刚自动续跑启动的会话，且下一个任务是另一个排队会话，允许平滑切过去继续拉起其余中断任务
+      const runningOurJustResumed = Boolean(
+        autoResumeLastStartedConvId &&
+        curCid === autoResumeLastStartedConvId &&
+        task.convId &&
+        task.convId !== curCid &&
+        (Date.now() - autoResumeLastStartedAt) < 120000
+      );
+      // 安全护栏 1：若有任务正在执行（且不是刚由本引擎拉起的上一排队任务），先延后 10 秒再试，绝不打断进行中的任务
+      if (isAgentRunningNow() && !runningOurJustResumed) {
+        task.status = 'DEFERRED';
+        task.deferReason = '当前有任务运行中，完成后自动续跑';
+        task.resumeAtMs = Date.now() + 10000;
+        saveAutoResumeStore();
+        renderAutoResumeBanner();
+        return false;
+      }
+
+      // 安全护栏 2：检查是否在中断的原对话中
+      if (task.convId && curCid !== task.convId) {
+        const edCur = getComposerInputEl();
+        if (edCur && readComposerDraftText(edCur).length > 0 && !manualTrigger) {
+          task.status = 'DEFERRED';
+          task.deferReason = '当前输入框有草稿，暂缓切回原对话';
+          task.resumeAtMs = Date.now() + 15000;
+          saveAutoResumeStore();
+          renderAutoResumeBanner();
+          return false;
+        }
+        if (state.quotaResumeAutoSwitch || manualTrigger) {
+          const switched = await switchToConversationById(task.convId);
+          if (!switched) {
+            task.status = 'DEFERRED';
+            task.deferReason = '未能在侧栏定位原对话，请手动切回「' + (task.convTitle || task.convId.slice(0, 8)) + '」';
+            task.resumeAtMs = Date.now() + 30000;
+            saveAutoResumeStore();
+            renderAutoResumeBanner();
+            notifyAutoResumeEvent('配额已恢复 · 请切回原对话', task.deferReason, 'waiting');
+            return false;
+          }
+        } else {
+          task.status = 'DEFERRED';
+          task.deferReason = '配额已恢复，请切回「' + (task.convTitle || task.convId.slice(0, 8)) + '」后自动续跑';
+          task.resumeAtMs = Date.now() + 15000;
+          saveAutoResumeStore();
+          renderAutoResumeBanner();
+          notifyAutoResumeEvent('配额已恢复 · 等待切回对话', task.deferReason, 'waiting');
+          return false;
+        }
+      }
+
+      task.status = 'RESUMING';
+      task.deferReason = '';
+      saveAutoResumeStore();
+      renderAutoResumeBanner();
+
+      // 优先策略 1：若错误卡片自带原生 Retry / 重试 按钮，直接点击无额外消息污染
+      let res = null;
+      const retryBtn = findNativeRetryButton();
+      if (retryBtn) {
+        retryBtn.click();
+        res = { ok: true, method: 'native-retry' };
+      } else {
+        // 策略 2：向输入框写入续跑提示词并自动提交
+        const promptText = state.quotaResumePrompt || PAYLOAD.defaults.quotaResumePrompt;
+        res = await submitComposerPrompt(promptText);
+      }
+
+      if (res && res.deferred) {
+        task.status = 'DEFERRED';
+        task.deferReason = res.reason || '等待输入框空闲';
+        task.resumeAtMs = Date.now() + 12000;
+        saveAutoResumeStore();
+        renderAutoResumeBanner();
+        return false;
+      }
+
+      if (!res || !res.ok) {
+        task.attempt = (Number(task.attempt) || 0) + 1;
+        if (task.attempt >= (Number(task.maxRetries) || 3)) {
+          task.status = 'FAILED';
+          task.deferReason = (res && res.reason) || '自动续跑失败，请手动继续';
+          saveAutoResumeStore();
+          renderAutoResumeBanner();
+          notifyAutoResumeEvent('自动续跑失败', task.deferReason, 'failed');
+        } else {
+          task.status = 'DEFERRED';
+          task.deferReason = ((res && res.reason) || '续跑重试中') + '（15s 后重试）';
+          task.resumeAtMs = Date.now() + 15000;
+          saveAutoResumeStore();
+          renderAutoResumeBanner();
+        }
+        return false;
+      }
+
+      // 触发成功，进入 20s 验真阶段（并主动安排 2.5s / 6.5s 快速拉取本地会话库以第一时间捕捉新 429 或成功步骤）
+      task.status = 'VERIFYING';
+      task.attempt = (Number(task.attempt) || 0) + 1;
+      task.firedAtMs = Date.now();
+      task.baselineStepTs = (telemetry && telemetry.convId === task.convId) ? (Number(telemetry.lastStepTs) || 0) : 0;
+      const curQiForTask = (telemetry && Array.isArray(telemetry.quotaInterrupts))
+        ? telemetry.quotaInterrupts.find((q) => q && q.convId === task.convId)
+        : (telemetry && telemetry.convId === task.convId ? telemetry.quotaInterrupt : null);
+      task.baselineStepIdx = curQiForTask ? (Number(curQiForTask.stepIdx) || 0) : (Number(task.stepIdx) || 0);
+      task.method = res.method || 'composer';
+      autoResumeVerifyRunSeenAt = 0;
+      autoResumeVerifyRunDurationMs = 0;
+      saveAutoResumeStore();
+      renderAutoResumeBanner();
+      renderVial();
+      if (panelOpen) renderDock();
+      setTimeout(() => { refreshRemoteTelemetry(true); }, 2500);
+      setTimeout(() => { refreshRemoteTelemetry(true); }, 6500);
+      showToast(res.method === 'native-retry' ? '额度已恢复 · 已自动点击原生重试' : '额度已恢复 · 已自动发送续跑指令');
+      return true;
+    } finally {
+      autoResumeExecuting = false;
+    }
+  }
+
+  function checkAndArmQuotaInterruption() {
+    if (!state.quotaAutoResume) return;
+    const cid = extractConversationId();
+    const curRunning = isAgentRunningNow();
+    const curApproval = detectApprovalCardNow();
+    const now = Date.now();
+
+    // 信号 1：跨会话本地数据库（conversations/<id>.db step_type=17）与 transcript.jsonl 尾部配额中断（支持前台与后台多会话）
+    const interruptList = [];
+    const seenConvIds = new Set();
+    if (telemetry && Array.isArray(telemetry.quotaInterrupts)) {
+      for (const item of telemetry.quotaInterrupts) {
+        if (item && item.convId && !seenConvIds.has(item.convId)) {
+          seenConvIds.add(item.convId);
+          interruptList.push(item);
+        }
+      }
+    }
+    if (telemetry && telemetry.convId && telemetry.quotaInterrupt && !seenConvIds.has(telemetry.convId)) {
+      seenConvIds.add(telemetry.convId);
+      interruptList.push(Object.assign({ convId: telemetry.convId }, telemetry.quotaInterrupt));
+    }
+
+    for (const qi of interruptList) {
+      const targetCid = String(qi.convId || '').trim();
+      if (!targetCid || !qi.signature) continue;
+      if (isConvAlreadyQueued(targetCid) || isSignatureDismissed(qi.signature)) continue;
+      // 当前正在前台活跃运行/等待审批的会话不重复挂起
+      if (targetCid === cid && (curRunning || curApproval)) continue;
+      const evTs = Number(qi.ts) || 0;
+      const isFresh =
+        (qi.resetAtMs && qi.resetAtMs > now) ||
+        (evTs > 0 && (now - evTs) < 45 * 60 * 1000) ||
+        (evTs >= autoResumePageMountedAt - 5000);
+      if (isFresh && (now - evTs) < 6 * 3600000) {
+        armQuotaAutoResume({
+          convId: targetCid,
+          convTitle: readConversationTitleById(targetCid),
+          poolId: qi.pool || getActivePoolIdForResume(),
+          modelName: qi.model ? qi.model : (targetCid === cid ? (readNativeModelEffort().modelName || telemetry.modelDisplay) : '当前模型'),
+          resetMs: qi.resetMs || 0,
+          resetAtMs: qi.resetAtMs || 0,
+          hasExplicitReset: Boolean(qi.hasExplicitReset || (qi.resetMs && qi.resetMs > 0)),
+          isCreditsLow: Boolean(qi.isCreditsLow),
+          stepIdx: Number(qi.stepIdx) || 0,
+          reason: qi.source === 'conv-db' ? '会话记录检测到配额耗尽中断' : '日志检测到模型配额耗尽',
+          errorSnippet: qi.errorSnippet || '',
+          signature: qi.signature,
+          manual: false,
+        });
+      }
+    }
+
+    // 信号 2：活动对话视口内可见的非正文配额耗尽错误卡片 / Retry / Add credits 提示
+    if (!cid || curRunning || curApproval || isConvAlreadyQueued(cid)) return;
+    const domHit = detectDomQuotaBanner();
+    if (domHit && domHit.signature && !isSignatureDismissed(domHit.signature)) {
+      armQuotaAutoResume({
+        convId: cid,
+        convTitle: readConversationTitleById(cid),
+        poolId: getActivePoolIdForResume(),
+        modelName: readNativeModelEffort().modelName || telemetry.modelDisplay,
+        resetMs: domHit.resetMs || 0,
+        hasExplicitReset: (Number(domHit.resetMs) || 0) > 0,
+        isCreditsLow: /credits?\\s+balance\\s+is\\s+too\\s+low|insufficient/i.test(domHit.text || ''),
+        reason: '界面检测到模型配额耗尽提示',
+        errorSnippet: domHit.text || '',
+        signature: domHit.signature,
+        manual: false,
+      });
+    }
+  }
+
+  function tickAutoResume() {
+    const now = Date.now();
+    const running = isAgentRunningNow();
+
+    // 检测「运行中 → 停止」边沿：立即延迟 850ms 拉取一次本地会话库与日志（即使窗口在后台），第一时间捕捉刚写入的配额中断
+    if (autoResumeLastRunning && !running && state.quotaAutoResume) {
+      if (autoResumePostStopTimer) clearTimeout(autoResumePostStopTimer);
+      autoResumePostStopTimer = setTimeout(() => {
+        autoResumePostStopTimer = null;
+        refreshRemoteTelemetry(true);
+        tickAutoResume();
+      }, 850);
+    }
+    autoResumeLastRunning = running;
+
+    // 无论当前是否已有排队任务，都持续检查后台会话是否新出现配额中断并入队
+    if (state.quotaAutoResume) {
+      checkAndArmQuotaInterruption();
+    }
+
+    const task = autoResumeStore.task;
+    if (!task) {
+      renderAutoResumeBanner();
+      return;
+    }
+
+    const curCid = extractConversationId();
+
+    // 若在等待期间用户自己在原对话手动发起了任务，自动解除排队避免重复发送
+    if (running && curCid && Array.isArray(autoResumeStore.queue) && autoResumeStore.queue.length > 0) {
+      const beforeLen = autoResumeStore.queue.length;
+      autoResumeStore.queue = autoResumeStore.queue.filter((q) => {
+        if (q && q.convId === curCid) {
+          if (q.signature) dismissAutoResumeSignature(q.signature);
+          return false;
+        }
+        return true;
+      });
+      if (autoResumeStore.queue.length !== beforeLen) {
+        saveAutoResumeStore();
+        renderAutoResumeBanner();
+      }
+    }
+    if ((task.status === 'ARMED' || task.status === 'DEFERRED') && curCid === task.convId) {
+      if (!running && task.armedWhileRunning) {
+        task.armedWhileRunning = false;
+      } else if (running && !task.armedWhileRunning) {
+        cancelQuotaAutoResume('检测到你已手动继续该对话，已自动取消排队续跑', true);
+        return;
+      }
+    }
+
+    // 验真阶段：确认任务确实跑起来了且没有秒吃新的 429
+    if (task.status === 'VERIFYING') {
+      const elapsed = now - (Number(task.firedAtMs) || now);
+      if (running) {
+        if (!autoResumeVerifyRunSeenAt) autoResumeVerifyRunSeenAt = now;
+        autoResumeVerifyRunDurationMs = Math.max(autoResumeVerifyRunDurationMs, now - autoResumeVerifyRunSeenAt);
+      }
+      const sameConvTel = telemetry && telemetry.convId === task.convId;
+      const qiFromList = (telemetry && Array.isArray(telemetry.quotaInterrupts))
+        ? telemetry.quotaInterrupts.find((q) => q && q.convId === task.convId)
+        : null;
+      const qi = qiFromList || (sameConvTel ? telemetry.quotaInterrupt : null);
+      const freshLogErr = Boolean(
+        qi && (
+          (Number(qi.ts) || 0) >= (Number(task.firedAtMs) || 0) - 2000 ||
+          ((Number(qi.stepIdx) || 0) > 0 && (Number(qi.stepIdx) || 0) > (Number(task.baselineStepIdx) || 0))
+        )
+      );
+      const domHit = curCid === task.convId ? detectDomQuotaBanner() : null;
+      const newStepOk = Boolean(
+        sameConvTel &&
+        !qi &&
+        (Number(telemetry.lastStepTs) || 0) > Math.max(Number(task.baselineStepTs) || 0, (Number(task.firedAtMs) || 0) - 1000)
+      );
+
+      // 情形 A：持续运行 >= 3.5s，或日志/会话库已确认落盘新一轮成功回复，或短暂运行 >= 1.5s 后正常结束且无配额报错 -> 续跑成功
+      if (
+        (running && autoResumeVerifyRunDurationMs >= 3500) ||
+        newStepOk ||
+        (!running && autoResumeVerifyRunDurationMs >= 1500 && elapsed >= 3500 && !freshLogErr && !domHit)
+      ) {
+        const title = task.convTitle || '中断任务';
+        autoResumeLastStartedConvId = task.convId;
+        autoResumeLastStartedAt = now;
+        const remainCount = Array.isArray(autoResumeStore.queue) ? autoResumeStore.queue.length : 0;
+        const msg = remainCount > 0
+          ? ('额度已恢复 · 已续跑「' + title + '」，12s 后自动继续下一排队任务')
+          : ('额度已恢复 · 已成功自动续跑「' + title + '」');
+        cancelQuotaAutoResume(msg, true, false);
+        notifyAutoResumeEvent('Antigravity 已自动续跑任务', '模型额度恢复后已继续执行「' + title + '」', 'completed');
+        return;
+      }
+
+      // 情形 B：超过 4.5s 仍停机且出现新的配额错误（或 18s 无启动信号）-> 智能长周期探测 / 退避重排或宣告超限
+      if (elapsed >= 4500 && !running) {
+        if (freshLogErr || domHit || elapsed >= 18000) {
+          const freshResetMs = (freshLogErr && qi.resetMs) ? qi.resetMs : (domHit ? domHit.resetMs : 0);
+          const bufMs = Math.max(5, Number(state.quotaResumeBufferSec) || 20) * 1000;
+          const isStillQuotaErr = Boolean(freshLogErr || domHit);
+
+          // 情形 B1：明确是配额耗尽但错误文案不含倒计时（如 Your AI credits balance is too low / INSUFFICIENT_G1_CREDITS_BALANCE）
+          // 启用最长 6 小时的长周期渐进探测（5m -> 10m -> 15m -> 20m -> 30m...），绝不在 12 分钟就提前放弃导致挂机失败
+          if (isStillQuotaErr && freshResetMs <= 0) {
+            const probeCount = (Number(task.quotaProbeCount) || 0) + 1;
+            const waitedTotalMs = now - (Number(task.detectedAtMs) || now);
+            if (waitedTotalMs < 6 * 3600000 && probeCount <= 14) {
+              const probeSchedule = [300000, 600000, 900000, 1200000, 1800000];
+              const nextWaitMs = probeSchedule[Math.min(probeSchedule.length - 1, Math.max(0, probeCount - 1))];
+              // 若官方用量锚点提供了明确未到期的重置时刻，优先直接等到官方重置时刻
+              const cal = getCalibratedQuotaView(telemetry);
+              const poolObj = (cal.pools || []).find((p) => p.id === task.poolId) || cal.primaryPool;
+              const officialResetAt = (poolObj && poolObj.calibrated5h && poolObj.remainingPct === 0 && poolObj.resetAtMs > now + 30000)
+                ? (poolObj.resetAtMs + bufMs)
+                : 0;
+              task.quotaProbeCount = probeCount;
+              task.status = 'ARMED';
+              task.resetSource = officialResetAt > 0 ? 'official' : 'probe';
+              task.resumeAtMs = officialResetAt > 0 ? officialResetAt : (now + nextWaitMs);
+              task.resetAtMs = task.resumeAtMs;
+              task.deferReason = officialResetAt > 0
+                ? '额度尚未恢复 · 已按官方重置时间重排'
+                : ('额度尚未恢复 · 第 ' + probeCount + ' 次长周期探测（最长等待 6h）');
+              if (freshLogErr && qi.stepIdx) task.baselineStepIdx = Number(qi.stepIdx) || task.baselineStepIdx;
+              autoResumeVerifyRunSeenAt = 0;
+              autoResumeVerifyRunDurationMs = 0;
+              saveAutoResumeStore();
+              renderAutoResumeBanner();
+              renderVial();
+              if (panelOpen) renderDock();
+              return;
+            }
+          }
+
+          // 情形 B2：错误带有明确倒计时 或 无启动信号（非配额原因），严格遵循 maxRetries
+          if (task.attempt < (Number(task.maxRetries) || 3)) {
+            const backoffArr = [120000, 300000, 600000];
+            const backoffMs = backoffArr[Math.min(backoffArr.length - 1, Math.max(0, task.attempt - 1))];
+            task.status = 'ARMED';
+            task.resetSource = freshResetMs > 0 ? 'error' : task.resetSource;
+            task.deferReason = isStillQuotaErr ? '额度尚未完全恢复，已按退避策略重排' : '未检测到启动信号，稍后重试';
+            task.resumeAtMs = freshResetMs > 0 ? (now + freshResetMs + bufMs) : (now + backoffMs);
+            task.resetAtMs = task.resumeAtMs;
+            if (freshLogErr && qi.stepIdx) task.baselineStepIdx = Number(qi.stepIdx) || task.baselineStepIdx;
+            autoResumeVerifyRunSeenAt = 0;
+            autoResumeVerifyRunDurationMs = 0;
+            saveAutoResumeStore();
+            renderAutoResumeBanner();
+            renderVial();
+            if (panelOpen) renderDock();
+            return;
+          } else {
+            task.status = 'FAILED';
+            task.deferReason = isStillQuotaErr
+              ? '连续等待超时仍提示额度不足，请检查 5h / 周配额或手动重试'
+              : ('已达最大自动重试次数（' + task.attempt + ' 次），请检查会话状态或手动重试');
+            autoResumeVerifyRunSeenAt = 0;
+            autoResumeVerifyRunDurationMs = 0;
+            saveAutoResumeStore();
+            renderAutoResumeBanner();
+            renderVial();
+            if (panelOpen) renderDock();
+            notifyAutoResumeEvent('自动续跑已停止', task.deferReason, 'failed');
+            return;
+          }
+        }
+      }
+      renderAutoResumeBanner();
+      return;
+    }
+
+    // 倒计时到达 → 执行续跑
+    if ((task.status === 'ARMED' || task.status === 'DEFERRED') && now >= (Number(task.resumeAtMs) || 0)) {
+      executeQuotaAutoResume(false);
+      return;
+    }
+
+    // 轻量原地刷新倒计时文本
+    updateAutoResumeCountdownInPlace();
+  }
+
+  function updateAutoResumeCountdownInPlace() {
+    const task = autoResumeStore.task;
+    if (task && typeof autoResumeBanner !== 'undefined' && autoResumeBanner.classList.contains('open')) {
+      const cdEl = autoResumeBanner.querySelector('[data-ar-countdown]');
+      if (cdEl && (task.status === 'ARMED' || task.status === 'DEFERRED')) {
+        const rem = Math.max(0, (Number(task.resumeAtMs) || 0) - Date.now());
+        cdEl.textContent = formatExactCountdown(rem);
+      }
+    }
+    const curMatch = findAutoResumeTaskForConv(extractConversationId());
+    if (curMatch && curMatch.task && (curMatch.task.status === 'ARMED' || curMatch.task.status === 'DEFERRED')) {
+      const inlineHost = document.querySelector('[data-agy-injected="ar-inline-notice"]');
+      const inlineCd = inlineHost && inlineHost.shadowRoot ? inlineHost.shadowRoot.querySelector('[data-ar-inline-countdown]') : null;
+      if (inlineCd) {
+        const rem = Math.max(0, (Number(curMatch.task.resumeAtMs) || 0) - Date.now());
+        inlineCd.textContent = formatExactCountdown(rem);
+      }
+    }
+    if (task && vialCardOpen && vialTab === 'quota') {
+      const vCd = vialCard.querySelector('[data-vial-ar-countdown]');
+      if (vCd && (task.status === 'ARMED' || task.status === 'DEFERRED')) {
+        const rem = Math.max(0, (Number(task.resumeAtMs) || 0) - Date.now());
+        vCd.textContent = formatExactCountdown(rem);
+      }
+    }
+  }
+
+  function findAutoResumeTaskForConv(convId) {
+    const cid = String(convId || '').trim();
+    if (!cid) return null;
+    if (autoResumeStore.task && autoResumeStore.task.convId === cid) {
+      return { task: autoResumeStore.task, queueIndex: 0 };
+    }
+    if (Array.isArray(autoResumeStore.queue)) {
+      for (let i = 0; i < autoResumeStore.queue.length; i++) {
+        const q = autoResumeStore.queue[i];
+        if (q && q.convId === cid) return { task: q, queueIndex: i + 1 };
+      }
+    }
+    return null;
+  }
+
+  function cancelQuotaAutoResumeForConv(convId) {
+    const cid = String(convId || '').trim();
+    if (!cid) return;
+    if (autoResumeStore.task && autoResumeStore.task.convId === cid) {
+      cancelQuotaAutoResume('已取消本会话的自动续跑', true, false);
+      return;
+    }
+    if (Array.isArray(autoResumeStore.queue)) {
+      const idx = autoResumeStore.queue.findIndex((q) => q && q.convId === cid);
+      if (idx >= 0) {
+        const removed = autoResumeStore.queue.splice(idx, 1)[0];
+        if (removed && removed.signature) dismissAutoResumeSignature(removed.signature);
+        saveAutoResumeStore();
+        renderAutoResumeBanner();
+        renderVial();
+        if (panelOpen) renderDock();
+        showToast('已取消本会话的自动续跑');
+      }
+    }
+  }
+
+  function snoozeQuotaAutoResumeForConv(convId, extraMs) {
+    const match = findAutoResumeTaskForConv(convId);
+    if (!match || !match.task) return;
+    if (match.queueIndex === 0) {
+      snoozeQuotaAutoResume(extraMs);
+      return;
+    }
+    const add = Math.max(60000, Number(extraMs) || 300000);
+    const base = Math.max(Date.now(), Number(match.task.resumeAtMs) || Date.now());
+    match.task.resumeAtMs = base + add;
+    match.task.resetAtMs = match.task.resumeAtMs;
+    match.task.status = 'ARMED';
+    match.task.deferReason = '';
+    saveAutoResumeStore();
+    renderAutoResumeBanner();
+    renderVial();
+    if (panelOpen) renderDock();
+    showToast('已延后本会话自动续跑至 ' + formatResumeClock(match.task.resumeAtMs));
+  }
+
+  function triggerQuotaAutoResumeForConv(convId) {
+    const match = findAutoResumeTaskForConv(convId);
+    if (!match || !match.task) return;
+    if (match.queueIndex > 0 && Array.isArray(autoResumeStore.queue)) {
+      const idx = match.queueIndex - 1;
+      const promoted = autoResumeStore.queue.splice(idx, 1)[0];
+      if (promoted) {
+        if (autoResumeStore.task) autoResumeStore.queue.unshift(autoResumeStore.task);
+        autoResumeStore.task = promoted;
+        saveAutoResumeStore();
+      }
+    }
+    executeQuotaAutoResume(true);
+  }
+
+  function isInlineNoticeLightMode() {
+    if (state.theme && state.theme !== 'native' && PAYLOAD.themes[state.theme]) {
+      return PAYLOAD.themes[state.theme].mode === 'light';
+    }
+    const cl = document.documentElement.classList;
+    return cl.contains('light') && !cl.contains('dark');
+  }
+
+  const AR_INLINE_SHADOW_CSS = [
+    ':host { display: block; width: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }',
+    '.ar-inline { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(245,158,11,0.34); background: linear-gradient(135deg, rgba(245,158,11,0.12), rgba(20,24,34,0.78)); color: rgba(244,247,252,0.95); box-shadow: 0 6px 20px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.08); box-sizing: border-box; overflow: hidden; }',
+    '.ar-inline::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 999px; background: #F59E0B; }',
+    '.ar-inline.deferred { border-color: rgba(96,165,250,0.38); background: linear-gradient(135deg, rgba(96,165,250,0.12), rgba(20,24,34,0.78)); }',
+    '.ar-inline.deferred::before { background: #60A5FA; }',
+    '.ar-inline.resuming { border-color: rgba(52,211,153,0.42); background: linear-gradient(135deg, rgba(52,211,153,0.13), rgba(20,24,34,0.78)); }',
+    '.ar-inline.resuming::before { background: #34D399; }',
+    '.ar-inline.failed { border-color: rgba(244,63,94,0.42); background: linear-gradient(135deg, rgba(244,63,94,0.13), rgba(20,24,34,0.78)); }',
+    '.ar-inline.failed::before { background: #F43F5E; }',
+    '.ar-inline.light { background: linear-gradient(135deg, rgba(245,158,11,0.10), rgba(255,252,246,0.94)); color: #1E2430; border-color: rgba(217,119,6,0.34); box-shadow: 0 4px 14px rgba(15,23,42,0.06), inset 0 1px 0 rgba(255,255,255,0.9); }',
+    '.ar-inline.light.deferred { background: linear-gradient(135deg, rgba(59,130,246,0.09), rgba(248,251,255,0.95)); border-color: rgba(37,99,235,0.32); }',
+    '.ar-inline.light.resuming { background: linear-gradient(135deg, rgba(16,185,129,0.09), rgba(245,254,250,0.95)); border-color: rgba(5,150,105,0.34); }',
+    '.ar-inline.light.failed { background: linear-gradient(135deg, rgba(244,63,94,0.09), rgba(255,247,248,0.95)); border-color: rgba(225,29,72,0.34); }',
+    '.ar-left { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; padding-left: 4px; }',
+    '.ar-dot { width: 8px; height: 8px; border-radius: 999px; margin-top: 5px; flex: 0 0 auto; background: #F59E0B; box-shadow: 0 0 8px rgba(245,158,11,0.72); animation: arPulse 2s ease-in-out infinite; }',
+    '.ar-inline.deferred .ar-dot { background: #60A5FA; box-shadow: 0 0 8px rgba(96,165,250,0.72); }',
+    '.ar-inline.resuming .ar-dot { background: #34D399; box-shadow: 0 0 8px rgba(52,211,153,0.78); }',
+    '.ar-inline.failed .ar-dot { background: #F43F5E; box-shadow: 0 0 8px rgba(244,63,94,0.72); animation: none; }',
+    '@keyframes arPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.86); } }',
+    '.ar-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }',
+    '.ar-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.35; font-weight: 600; }',
+    '.ar-title { display: inline-flex; align-items: center; gap: 5px; }',
+    '.ar-title svg { flex: 0 0 auto; opacity: 0.9; }',
+    '.ar-cd { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: #FBBF24; background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.28); }',
+    '.ar-inline.light .ar-cd { color: #B45309; background: rgba(245,158,11,0.14); border-color: rgba(217,119,6,0.28); }',
+    '.ar-inline.deferred .ar-cd { color: #60A5FA; background: rgba(96,165,250,0.15); border-color: rgba(96,165,250,0.28); }',
+    '.ar-inline.light.deferred .ar-cd { color: #1D4ED8; background: rgba(59,130,246,0.12); border-color: rgba(37,99,235,0.25); }',
+    '.ar-meta { font-size: 11px; font-weight: 500; opacity: 0.72; }',
+    '.ar-pill { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }',
+    '.ar-inline.light .ar-pill { background: rgba(15,23,42,0.06); border-color: rgba(15,23,42,0.10); }',
+    '.ar-sub { font-size: 11.5px; line-height: 1.4; opacity: 0.76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+    '.ar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }',
+    '.ar-btn { appearance: none; display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: inherit; transition: background 140ms ease, border-color 140ms ease, transform 120ms ease; white-space: nowrap; }',
+    '.ar-btn:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.24); }',
+    '.ar-btn:active { transform: scale(0.97); }',
+    '.ar-inline.light .ar-btn { border-color: rgba(15,23,42,0.14); background: rgba(15,23,42,0.04); }',
+    '.ar-inline.light .ar-btn:hover { background: rgba(15,23,42,0.09); border-color: rgba(15,23,42,0.24); }',
+    '.ar-btn.primary { background: rgba(245,158,11,0.20); border-color: rgba(245,158,11,0.44); color: #FDE68A; }',
+    '.ar-btn.primary:hover { background: rgba(245,158,11,0.30); border-color: rgba(245,158,11,0.62); }',
+    '.ar-inline.light .ar-btn.primary { background: rgba(245,158,11,0.16); border-color: rgba(217,119,6,0.44); color: #92400E; }',
+    '.ar-inline.light .ar-btn.primary:hover { background: rgba(245,158,11,0.26); }',
+    '.ar-btn.cancel:hover { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.45); color: #FDA4AF; }',
+    '.ar-inline.light .ar-btn.cancel:hover { background: rgba(244,63,94,0.12); border-color: rgba(225,29,72,0.42); color: #BE123C; }',
+    '@media (max-width: 640px) { .ar-inline { flex-direction: column; align-items: stretch; } .ar-actions { justify-content: flex-end; } }',
+  ].join('\\n');
+
+  function removeAutoResumeInlineNotice() {
+    const existing = document.querySelectorAll('[data-agy-injected="ar-inline-notice"]');
+    if (existing.length > 0) {
+      isUpdatingInjected = true;
+      try {
+        existing.forEach((el) => el.remove());
+      } finally {
+        isUpdatingInjected = false;
+      }
+    }
+    autoResumeLastInlineSig = '';
+  }
+
+  function renderAutoResumeInlineNotice() {
+    const curCid = extractConversationId();
+    const match = findAutoResumeTaskForConv(curCid);
+    if (!match || !match.task) {
+      removeAutoResumeInlineNotice();
+      return false;
+    }
+    const card = document.querySelector('.surface-composer-card');
+    const surfaceComposer = card && (card.closest('.surface-composer') || card.parentElement);
+    const inputBox = surfaceComposer && surfaceComposer.parentElement;
+    if (!surfaceComposer || !inputBox) {
+      return false;
+    }
+
+    const task = match.task;
+    const isLight = isInlineNoticeLightMode();
+    const remMs = Math.max(0, (Number(task.resumeAtMs) || 0) - Date.now());
+    const srcMap = { error: '官方报错倒计时', official: '官方用量对齐', 'local-5h': '5h 滚动窗推算', probe: '6h 智能探测', manual: '手动预约' };
+    const srcTag = srcMap[task.resetSource] || '自动排期';
+    const totalCount = (autoResumeStore.task ? 1 : 0) + (Array.isArray(autoResumeStore.queue) ? autoResumeStore.queue.length : 0);
+    const otherQueued = Math.max(0, totalCount - 1);
+
+    const statusMap = {
+      ARMED: {
+        cls: 'armed',
+        title: match.queueIndex > 0
+          ? ('额度已用尽 · 已加入自动续跑队列（第 ' + (match.queueIndex + 1) + ' 位）')
+          : '额度已用尽 · 将自动继续当前任务',
+      },
+      DEFERRED: { cls: 'deferred', title: '等待安全时机 · 将自动继续当前任务' },
+      RESUMING: { cls: 'resuming', title: '额度已恢复 · 正在自动继续当前任务...' },
+      VERIFYING: { cls: 'resuming', title: '已触发续跑 · 正在确认模型恢复响应' },
+      FAILED: { cls: 'failed', title: '自动续跑已停止' },
+    };
+    const stInfo = statusMap[task.status] || statusMap.ARMED;
+
+    let hostEl = inputBox.querySelector('[data-agy-injected="ar-inline-notice"]');
+    if (!hostEl) {
+      isUpdatingInjected = true;
+      try {
+        // 清理其他容器里的旧节点
+        document.querySelectorAll('[data-agy-injected="ar-inline-notice"]').forEach((el) => el.remove());
+        hostEl = document.createElement('div');
+        hostEl.setAttribute('data-agy-injected', 'ar-inline-notice');
+        hostEl.setAttribute('data-agy-no-i18n', '1');
+        hostEl.style.cssText = 'display:block;width:100%;margin:0 0 8px 0;';
+        const sr = hostEl.attachShadow({ mode: 'open' });
+        const stEl = document.createElement('style');
+        stEl.textContent = AR_INLINE_SHADOW_CSS;
+        const wrapEl = document.createElement('div');
+        wrapEl.setAttribute('data-ar-inline-wrap', '1');
+        sr.appendChild(stEl);
+        sr.appendChild(wrapEl);
+        sr.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-ar-inline-act]') : null;
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const act = btn.getAttribute('data-ar-inline-act');
+          const targetCid = btn.getAttribute('data-ar-conv') || extractConversationId();
+          if (act === 'now') {
+            triggerQuotaAutoResumeForConv(targetCid);
+          } else if (act === 'snooze') {
+            snoozeQuotaAutoResumeForConv(targetCid, 5 * 60 * 1000);
+          } else if (act === 'cancel') {
+            cancelQuotaAutoResumeForConv(targetCid);
+          }
+        });
+        surfaceComposer.insertAdjacentElement('beforebegin', hostEl);
+      } finally {
+        isUpdatingInjected = false;
+      }
+      autoResumeLastInlineSig = '';
+    }
+
+    const sig = [
+      task.id,
+      task.convId,
+      task.status,
+      task.attempt,
+      task.quotaProbeCount || 0,
+      task.resumeAtMs,
+      task.deferReason || '',
+      srcTag,
+      match.queueIndex,
+      otherQueued,
+      isLight ? 'L' : 'D',
+    ].join('|');
+
+    if (sig === autoResumeLastInlineSig) {
+      updateAutoResumeCountdownInPlace();
+      return true;
+    }
+    autoResumeLastInlineSig = sig;
+
+    const wrap = hostEl.shadowRoot && hostEl.shadowRoot.querySelector('[data-ar-inline-wrap]');
+    if (!wrap) return false;
+
+    const etaHtml = (task.status === 'ARMED' || task.status === 'DEFERRED')
+      ? ('<strong class="ar-cd" data-ar-inline-countdown="1">' + formatExactCountdown(remMs) + '</strong><span class="ar-meta">预计 ' + escHtml(formatResumeClock(task.resumeAtMs)) + '</span>')
+      : (task.status === 'FAILED'
+          ? ''
+          : ('<span class="ar-meta">第 ' + (task.attempt || 1) + '/' + (task.maxRetries || 3) + ' 次</span>'));
+    const otherPillHtml = otherQueued > 0 ? ('<span class="ar-pill">另有 ' + otherQueued + ' 个会话排队</span>') : '';
+
+    const subParts = [escHtml(task.modelName || '当前模型') + ' · ' + escHtml(srcTag)];
+    if (task.deferReason) {
+      subParts.push(escHtml(task.deferReason));
+    } else if (task.status === 'ARMED') {
+      subParts.push('额度恢复后将自动续跑，无需操作；也可随时点击右侧取消');
+    } else if (task.status === 'VERIFYING') {
+      subParts.push('已自动发送续跑请求，正在验证模型开始输出...');
+    }
+
+    const convAttr = escHtml(task.convId);
+    const nowLabel = task.status === 'FAILED' ? '重试一次' : '立即继续';
+    const cancelLabel = task.status === 'FAILED' ? '关闭' : '取消自动续跑';
+
+    wrap.innerHTML =
+      '<div class="ar-inline ' + stInfo.cls + (isLight ? ' light' : '') + '" role="status" aria-live="polite">' +
+        '<div class="ar-left">' +
+          '<span class="ar-dot"></span>' +
+          '<div class="ar-body">' +
+            '<div class="ar-head">' +
+              '<span class="ar-title">' + uiIcon('clock', 13) + '<span>' + stInfo.title + '</span></span>' +
+              etaHtml +
+              otherPillHtml +
+            '</div>' +
+            '<div class="ar-sub" title="' + escHtml(task.errorSnippet || '') + '">' + subParts.join(' · ') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ar-actions">' +
+          (task.status !== 'RESUMING' && task.status !== 'VERIFYING'
+            ? '<button type="button" class="ar-btn primary" data-ar-inline-act="now" data-ar-conv="' + convAttr + '" title="不等待倒计时，立即尝试继续本会话任务">' + uiIcon('play', 11) + '<span>' + nowLabel + '</span></button>'
+            : '') +
+          (task.status === 'ARMED' || task.status === 'DEFERRED'
+            ? '<button type="button" class="ar-btn" data-ar-inline-act="snooze" data-ar-conv="' + convAttr + '" title="将本会话自动续跑延后 5 分钟">+5m</button>'
+            : '') +
+          '<button type="button" class="ar-btn cancel" data-ar-inline-act="cancel" data-ar-conv="' + convAttr + '" title="取消本会话的自动续跑">' + cancelLabel + '</button>' +
+        '</div>' +
+      '</div>';
+    return true;
+  }
+
+  function renderAutoResumeBanner() {
+    if (typeof autoResumeBanner === 'undefined') return;
+    // 优先在当前中断会话内部（输入框正上方）呈现 Claude Code 风格内联提示卡片；
+    // 若当前会话已显示内联卡片，则自动收起顶部悬浮横幅，避免视觉重复；切到其他会话时顶部横幅自动浮现提醒。
+    const inlineShown = renderAutoResumeInlineNotice();
+    const task = autoResumeStore.task;
+    if (!task || inlineShown) {
+      if (autoResumeLastBannerSig !== '') {
+        autoResumeLastBannerSig = '';
+        autoResumeBanner.classList.remove('open');
+        autoResumeBanner.innerHTML = '';
+      }
+      return;
+    }
+    const remMs = Math.max(0, (Number(task.resumeAtMs) || 0) - Date.now());
+    const curCid = extractConversationId();
+    const otherConv = Boolean(task.convId && curCid && curCid !== task.convId);
+    const srcMap = { error: '官方报错倒计时', official: '官方用量对齐', 'local-5h': '5h 滚动窗推算', probe: '6h 智能探测', manual: '手动预约' };
+    const srcTag = srcMap[task.resetSource] || '自动排期';
+    const statusMap = {
+      ARMED: { cls: 'armed', label: '等待额度恢复自动续跑' },
+      DEFERRED: { cls: 'deferred', label: '等待安全时机续跑' },
+      RESUMING: { cls: 'resuming', label: '正在自动续跑...' },
+      VERIFYING: { cls: 'resuming', label: '已触发续跑 · 验真中' },
+      FAILED: { cls: 'failed', label: '自动续跑未成功' },
+    };
+    const stInfo = statusMap[task.status] || statusMap.ARMED;
+    const extraQueueCount = Array.isArray(autoResumeStore.queue) ? autoResumeStore.queue.length : 0;
+    const sig = task.id + '|' + task.status + '|' + task.attempt + '|' + (task.quotaProbeCount || 0) + '|' + task.resumeAtMs + '|' + (task.deferReason || '') + '|' + (otherConv ? '1' : '0') + '|' + srcTag + '|' + extraQueueCount + '|' + state.hudPlacement;
+    if (sig === autoResumeLastBannerSig) {
+      updateAutoResumeCountdownInPlace();
+      return;
+    }
+    autoResumeLastBannerSig = sig;
+    const etaHtml = (task.status === 'ARMED' || task.status === 'DEFERRED')
+      ? ('<strong class="ar-cd" data-ar-countdown="1">' + formatExactCountdown(remMs) + '</strong><span class="ar-eta">预计 ' + escHtml(formatResumeClock(task.resumeAtMs)) + '</span>')
+      : ('<span class="ar-eta">第 ' + (task.attempt || 1) + '/' + (task.maxRetries || 3) + ' 次</span>');
+    const queueBadgeHtml = extraQueueCount > 0 ? ('<span class="ar-eta">+' + extraQueueCount + ' 排队</span>') : '';
+    const subParts = [escHtml(task.modelName || '模型') + ' · ' + escHtml(srcTag)];
+    if (otherConv) subParts.push('目标会话：' + escHtml(task.convTitle || task.convId.slice(0, 8)));
+    if (task.deferReason) subParts.push(escHtml(task.deferReason));
+    autoResumeBanner.className = 'ar-banner open ' + stInfo.cls + (state.hudPlacement === 'below-topbar' ? ' below-hud' : '');
+    autoResumeBanner.innerHTML =
+      '<div class="ar-main">' +
+        '<span class="ar-dot"></span>' +
+        '<div class="ar-info">' +
+          '<div class="ar-head">' +
+            '<span class="ar-title">' + uiIcon('clock', 12) + '<span>' + stInfo.label + '</span></span>' +
+            etaHtml +
+            queueBadgeHtml +
+          '</div>' +
+          '<div class="ar-sub">' + subParts.join(' · ') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ar-actions">' +
+        (otherConv
+          ? '<button type="button" class="ar-btn" data-ar-act="goto" title="跳转到等待续跑的会话">查看会话</button>'
+          : '') +
+        (task.status !== 'RESUMING' && task.status !== 'VERIFYING'
+          ? '<button type="button" class="ar-btn primary" data-ar-act="now" title="立即尝试续跑当前中断任务">' + uiIcon('play', 11) + '<span>立即续跑</span></button>'
+          : '') +
+        (task.status === 'ARMED' || task.status === 'DEFERRED'
+          ? '<button type="button" class="ar-btn" data-ar-act="snooze" title="延后 5 分钟再自动续跑">+5m</button>'
+          : '') +
+        '<button type="button" class="ar-btn" data-ar-act="cancel" title="取消本次自动续跑预约">取消</button>' +
+      '</div>';
+  }
+
   // ---------------- F1 / F3 全能命令面板（Alt+K · 指令 / ? 跨会话检索 / > Prompt 模板库） ----------------
   const PINYIN_INITIALS = {
     '切':'q','换':'h','主':'z','题':'t','黑':'h','银':'y','丝':'s','绸':'c','暖':'n','纸':'z','莫':'m','兰':'l','迪':'d',
@@ -5442,6 +7006,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       { id: 'jump-next-prompt', group: '键盘流微操', icon: 'arrowDown', title: '跳转到下一条用户提问', sub: '在当前活动对话内向下定位下一轮提问', kbd: 'Alt+]', keywords: 'next jump prompt xiayitiao tiwen tiaozhuan' },
       { id: 'toggle-center', group: '界面与系统', icon: 'alignCenter', title: '切换正文视觉居中 / 原生居中', sub: '当前：' + (state.contentAlign === 'viewport' ? '视觉绝对居中' : '原生区域居中'), kbd: '', keywords: 'center align juzhong paiban' },
       { id: 'toggle-attention', group: '界面与系统', icon: 'bell', title: '切换后台完成 / 待审批智能提醒', sub: '当前：' + (state.attentionEnabled ? '已开启（前台零打扰）' : '已关闭'), kbd: '', keywords: 'attention notify bell sound tixing houtai' },
+      { id: 'toggle-auto-resume', group: '分析与效率', icon: 'clock', title: '切换额度耗尽后自动续跑', sub: '当前：' + (state.quotaAutoResume ? '已开启（额度恢复自动继续中断任务）' : '已关闭'), kbd: '', keywords: 'quota resume auto continue xupao edu peie huifu' },
+      { id: 'arm-auto-resume', group: '分析与效率', icon: 'play', title: '手动预约当前对话额度恢复续跑', sub: '按当前 5h 重置倒计时（或 5m 探测）排队等待自动继续', kbd: '', keywords: 'quota resume arm schedule yuyue xupao jixu' },
+      { id: 'cancel-auto-resume', group: '分析与效率', icon: 'reset', title: '取消当前排期的自动续跑任务', sub: (autoResumeStore && autoResumeStore.task) ? ('当前排队：预计 ' + formatResumeClock(autoResumeStore.task.resumeAtMs)) : '当前无排队中的自动续跑任务', kbd: '', keywords: 'quota resume cancel quxiao xupao' },
       { id: 'toggle-lang', group: '界面与系统', icon: 'globe', title: '切换中文汉化 / 英文原版界面', sub: '当前：' + (state.langZh ? '简体中文' : '原生英文'), kbd: 'Alt+⇧+L', keywords: 'lang zh en hanhua zhongwen yingwen' },
       { id: 'cycle-optical', group: '界面与系统', icon: 'sparkles', title: '切换光学动效档位（沉浸 / 柔光 / 关闭）', sub: '当前：' + state.optical, kbd: 'Alt+⇧+O', keywords: 'optical aurora dongxiao guangxue' },
       { id: 'open-effort', group: '界面与系统', icon: 'sliders', title: '调整模型推理强度滑条', sub: '快捷切换低 / 中 / 高 / 极高推理档位', kbd: 'Alt+⇧+E', keywords: 'effort reasoning tuili qiangdu' },
@@ -5878,6 +7445,21 @@ export function buildRuntimeScript(initialConfig = {}) {
       saveState(state);
       renderDock();
       showToast(state.attentionEnabled ? '已开启后台完成 / 待审批提醒' : '已关闭后台智能提醒');
+    } else if (id === 'toggle-auto-resume') {
+      state.quotaAutoResume = !state.quotaAutoResume;
+      saveState(state);
+      if (state.quotaAutoResume) ensureAutoResumeTicker();
+      else if (!autoResumeStore.task) stopAutoResumeTicker();
+      renderDock();
+      showToast(state.quotaAutoResume ? '已开启额度耗尽自动续跑' : '已关闭额度耗尽自动续跑');
+    } else if (id === 'arm-auto-resume') {
+      armQuotaAutoResume({ manual: true });
+    } else if (id === 'cancel-auto-resume') {
+      if (autoResumeStore && autoResumeStore.task) {
+        cancelQuotaAutoResume('已取消额度恢复自动续跑', true);
+      } else {
+        showToast('当前没有排期中的自动续跑任务');
+      }
     } else if (id === 'toggle-lang') {
       state.langZh = !state.langZh;
       syncAndRender(state.langZh ? '已开启中文界面' : '已还原英文界面');
@@ -7240,6 +8822,9 @@ export function buildRuntimeScript(initialConfig = {}) {
     } finally {
       isUpdatingInjected = false;
     }
+    if (typeof renderAutoResumeBanner === 'function') {
+      renderAutoResumeBanner();
+    }
   }
 
   function syncSidebarTreeUI() {
@@ -7411,6 +8996,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
     } finally {
       isUpdatingInjected = false;
+    }
+    if (typeof renderAutoResumeBanner === 'function') {
+      renderAutoResumeBanner();
     }
   }
 
@@ -7815,6 +9403,28 @@ export function buildRuntimeScript(initialConfig = {}) {
       vialCardOpen = false;
       renderDock();
       openExportModal();
+    } else if (act === 'toggle-auto-resume') {
+      state.quotaAutoResume = !state.quotaAutoResume;
+      saveState(state);
+      if (state.quotaAutoResume) ensureAutoResumeTicker();
+      else if (!autoResumeStore.task) stopAutoResumeTicker();
+      renderVial();
+      renderDock();
+      showToast(state.quotaAutoResume ? '已开启额度耗尽自动续跑' : '已关闭额度耗尽自动续跑');
+    } else if (act === 'arm-auto-resume-5h') {
+      armQuotaAutoResume({ manual: true });
+    } else if (act === 'arm-auto-resume-5m') {
+      armQuotaAutoResume({ manual: true, waitMs: 5 * 60 * 1000, reason: '手动预约 5 分钟后自动续跑' });
+    } else if (act === 'arm-auto-resume-30m') {
+      armQuotaAutoResume({ manual: true, waitMs: 30 * 60 * 1000, reason: '手动预约 30 分钟后自动续跑' });
+    } else if (act === 'ar-now') {
+      vialCardOpen = false;
+      renderDock();
+      executeQuotaAutoResume(true);
+    } else if (act === 'ar-snooze') {
+      snoozeQuotaAutoResume(5 * 60 * 1000);
+    } else if (act === 'ar-cancel') {
+      cancelQuotaAutoResume('已取消额度恢复自动续跑', true);
     }
   });
 
@@ -7967,16 +9577,20 @@ export function buildRuntimeScript(initialConfig = {}) {
     const weeklyInfo = (calQuota && calQuota.weekly) || { remainingPct: 100, resetText: 'READY', usedTokens7d: 0, calls7d: 0 };
 
     if (showQuotaBtn) {
+      const arTask = autoResumeStore && autoResumeStore.task;
       const topCacheStr = telemetry.source === 'transcript' ? ('缓存 ' + telemetry.cacheHitPct.toFixed(0) + '%') : ('上下文 ' + pctRound + '%');
       const syncHint = calQuota.calibrated ? (' · 官方已对齐(' + formatShortTime(new Date(calQuota.syncedAtMs).toISOString()) + ')') : ' · 划过官方用量可自动对齐';
-      topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + '（Alt+Shift+Q 展开详情）';
-      const topPillSig = (primaryPool.id || '') + '|' + primaryPool.remainingPct + '|' + topCacheStr;
+      const arHint = arTask ? (' · 自动续跑排期中（预计 ' + formatResumeClock(arTask.resumeAtMs) + '）') : '';
+      topQuotaPill.classList.toggle('has-resume', Boolean(arTask));
+      topQuotaPill.title = '5h 余量 ' + primaryPool.remainingPct + '%（' + (primaryPool.resetText || 'READY') + '） · 周余量(7d) ' + weeklyInfo.remainingPct + '%（' + (weeklyInfo.resetText || 'READY') + '） · ' + topCacheStr + syncHint + arHint + '（Alt+Shift+Q 展开详情）';
+      const topPillSig = (primaryPool.id || '') + '|' + primaryPool.remainingPct + '|' + topCacheStr + '|' + (arTask ? (arTask.status + ':' + arTask.resumeAtMs) : '0');
       if (topPillSig !== lastTopPillSig) {
         lastTopPillSig = topPillSig;
         topQuotaPill.innerHTML =
+          (arTask ? '<span class="top-quota-ar-dot" title="额度恢复自动续跑已排期"></span>' : '') +
           '<span class="top-quota-bar"><span class="top-quota-bar-fill" style="width:' + primaryPool.remainingPct + '%;"></span></span>' +
           '<span>5h ' + primaryPool.remainingPct + '%</span>' +
-          '<span class="top-quota-muted">· ' + topCacheStr + '</span>';
+          '<span class="top-quota-muted">· ' + (arTask ? ('续跑 ' + formatResumeClock(arTask.resumeAtMs)) : topCacheStr) + '</span>';
       }
     }
 
@@ -8199,7 +9813,33 @@ export function buildRuntimeScript(initialConfig = {}) {
             '<button type="button" class="mini-act-btn" data-holo-act="official-usage" style="white-space:nowrap;flex-shrink:0;">官方用量 ↗</button>' +
           '</div>' +
           '<div class="pool-list">' + poolsHtml + weeklyFooterHtml + '</div>' +
-        '</div>';
+        '</div>' +
+        (() => {
+          const arTask = autoResumeStore && autoResumeStore.task;
+          const arBodyHtml = arTask
+            ? ('<div class="row-sub" style="margin-top:3px;">目标：<strong>' + esc(arTask.convTitle || arTask.convId.slice(0, 8)) + '</strong> · 剩余 <strong data-vial-ar-countdown="1" style="font-family:ui-monospace,Consolas,monospace;">' + formatExactCountdown(Math.max(0, (arTask.resumeAtMs || 0) - Date.now())) + '</strong>（预计 ' + esc(formatResumeClock(arTask.resumeAtMs)) + '）</div>' +
+              (arTask.deferReason ? '<div class="row-sub" style="margin-top:2px;">' + esc(arTask.deferReason) + '</div>' : '') +
+              '<div class="ar-vial-actions">' +
+                '<button type="button" class="mini-act-btn" data-holo-act="ar-now">' + uiIcon('play', 11) + '<span>立即续跑</span></button>' +
+                '<button type="button" class="mini-act-btn" data-holo-act="ar-snooze">+5m</button>' +
+                '<button type="button" class="mini-act-btn" data-holo-act="ar-cancel">取消预约</button>' +
+              '</div>')
+            : ('<div class="row-sub" style="margin-top:3px;">' + (state.quotaAutoResume ? '自动监测配额耗尽中断；也可一键手动预约当前对话：' : '开启后将在配额耗尽中断时自动计时，恢复后继续原任务') + '</div>' +
+              '<div class="ar-vial-actions">' +
+                '<button type="button" class="mini-act-btn" data-holo-act="arm-auto-resume-5h" title="按当前模型池 5h 重置时间（或 5m 智能探测）预约续跑">' + uiIcon('clock', 11) + '<span>按重置预约</span></button>' +
+                '<button type="button" class="mini-act-btn" data-holo-act="arm-auto-resume-5m">5m 后</button>' +
+                '<button type="button" class="mini-act-btn" data-holo-act="arm-auto-resume-30m">30m 后</button>' +
+              '</div>');
+          return (
+            '<div class="holo-box">' +
+              '<div class="holo-row">' +
+                '<span style="font-weight:600;display:inline-flex;align-items:center;gap:5px;">' + uiIcon('clock', 12) + '<span>额度耗尽自动续跑</span>' + (arTask ? '<span class="holo-badge-verified">排队中</span>' : '') + '</span>' +
+                '<button type="button" class="switch' + (state.quotaAutoResume ? ' on' : '') + '" data-holo-act="toggle-auto-resume" aria-label="切换额度耗尽自动续跑"></button>' +
+              '</div>' +
+              arBodyHtml +
+            '</div>'
+          );
+        })();
     }
 
     const st = telemetry.storage || { totalMb: 0, scratchMb: 0, scratchFiles: 0 };
@@ -8414,7 +10054,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.1.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.2.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -8425,6 +10065,17 @@ export function buildRuntimeScript(initialConfig = {}) {
         '<button type="button" class="seg-btn' + (Number(state.attentionMinSec) === sec ? ' active' : '') + '" data-att-min-sec="' + sec + '">' + sec + 's</button>'
       ).join('');
       const attSummary = state.attentionEnabled ? ('前台零打扰 · ' + state.attentionMinSec + 's') : '已暂停';
+      const arBufBtns = [10, 20, 60].map((sec) =>
+        '<button type="button" class="seg-btn' + (Number(state.quotaResumeBufferSec) === sec ? ' active' : '') + '" data-ar-buffer="' + sec + '">' + sec + 's</button>'
+      ).join('');
+      const arRetryBtns = [1, 3, 5].map((cnt) =>
+        '<button type="button" class="seg-btn' + (Number(state.quotaResumeMaxRetries) === cnt ? ' active' : '') + '" data-ar-retries="' + cnt + '">' + cnt + '次</button>'
+      ).join('');
+      const arTaskNow = autoResumeStore && autoResumeStore.task;
+      const arSummary = arTaskNow
+        ? ('排期中 · ' + formatResumeClock(arTaskNow.resumeAtMs))
+        : (state.quotaAutoResume ? ('自动监测 · 缓冲 ' + state.quotaResumeBufferSec + 's') : '已关闭');
+      const safeArPromptAttr = escHtml(state.quotaResumePrompt || PAYLOAD.defaults.quotaResumePrompt);
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
@@ -8469,6 +10120,46 @@ export function buildRuntimeScript(initialConfig = {}) {
                   '<div class="row">' +
                     '<span class="row-label">完成提醒最短耗时</span>' +
                     '<div class="seg">' + attMinBtns + '</div>' +
+                  '</div>')
+                : '') +
+            '</div></div></div>' +
+          '</div>' +
+          '<div class="acc-card' + (panelAccordions.autoResume ? ' open' : '') + '" data-acc="autoResume">' +
+            '<button type="button" class="acc-head" data-acc-toggle="autoResume" aria-expanded="' + (panelAccordions.autoResume ? 'true' : 'false') + '">' +
+              '<span class="acc-head-l"><span class="acc-ico">' + uiIcon('clock', 13) + '</span><span>额度耗尽自动续跑</span></span>' +
+              '<span class="acc-head-r"><span class="acc-summary">' + arSummary + '</span>' + chevronSvg + '</span>' +
+            '</button>' +
+            '<div class="acc-body-wrap"><div class="acc-body-inner"><div class="acc-body">' +
+              '<div class="row">' +
+                '<div>' +
+                  '<div class="row-label">额度恢复自动继续中断任务</div>' +
+                  '<div class="row-sub">检测到 429 / 额度用尽停机后自动倒计时，优先点原生重试或发送续跑指令</div>' +
+                '</div>' +
+                '<button type="button" class="switch' + (state.quotaAutoResume ? ' on' : '') + '" data-action="toggle-auto-resume" aria-label="切换额度耗尽自动续跑"></button>' +
+              '</div>' +
+              (state.quotaAutoResume
+                ? ('<div class="group-divider"></div>' +
+                  '<div class="row"><span class="row-label">恢复后缓冲等待</span><div class="seg">' + arBufBtns + '</div></div>' +
+                  '<div class="row"><span class="row-label">单次最大自动重试</span><div class="seg">' + arRetryBtns + '</div></div>' +
+                  '<div class="row">' +
+                    '<div>' +
+                      '<div class="row-label">空闲时自动切回中断会话</div>' +
+                      '<div class="row-sub">若等待期间浏览了其他对话，无草稿时自动切回续跑</div>' +
+                    '</div>' +
+                    '<button type="button" class="switch' + (state.quotaResumeAutoSwitch ? ' on' : '') + '" data-action="toggle-ar-autoswitch" aria-label="切换自动切回原会话"></button>' +
+                  '</div>' +
+                  '<div class="row-sub" style="margin-top:2px;">无原生「重试」按钮时自动发送的续跑指令：</div>' +
+                  '<div class="font-input-row">' +
+                    '<input type="text" class="font-input" data-ar-prompt="1" value="' + safeArPromptAttr + '" placeholder="例如：继续执行刚才因额度不足中断的任务" />' +
+                    '<button type="button" class="mini-act-btn" data-action="reset-ar-prompt" title="恢复默认续跑提示词">默认</button>' +
+                  '</div>' +
+                  '<div class="row" style="margin-top:2px;">' +
+                    '<span class="row-sub">' + (arTaskNow ? ('当前排期：预计 ' + formatResumeClock(arTaskNow.resumeAtMs)) : '也可在当前对话直接手动预约续跑') + '</span>' +
+                    '<div style="display:inline-flex;gap:5px;flex-shrink:0;">' +
+                      (arTaskNow
+                        ? '<button type="button" class="mini-act-btn" data-action="ar-panel-now">立即续跑</button><button type="button" class="mini-act-btn" data-action="ar-panel-cancel">取消</button>'
+                        : '<button type="button" class="mini-act-btn" data-action="ar-panel-arm">预约当前对话</button>') +
+                    '</div>' +
                   '</div>')
                 : '') +
             '</div></div></div>' +
@@ -8533,7 +10224,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.1.2</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.2.0</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -8625,7 +10316,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.1.2</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.2.0</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -8672,7 +10363,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.1.2')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.2.0')));
       }
     });
   }
@@ -8699,7 +10390,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.1.2</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.2.0</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -8711,6 +10402,9 @@ export function buildRuntimeScript(initialConfig = {}) {
       pop.appendChild(wrap);
     } finally {
       isUpdatingInjected = false;
+    }
+    if (typeof renderAutoResumeBanner === 'function') {
+      renderAutoResumeBanner();
     }
   }
 
@@ -8798,6 +10492,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     const dockCornerId = btn.getAttribute('data-dock-corner');
     const hudPlacementId = btn.getAttribute('data-hud-placement');
     const attMinSecAttr = btn.getAttribute('data-att-min-sec');
+    const arBufferAttr = btn.getAttribute('data-ar-buffer');
+    const arRetriesAttr = btn.getAttribute('data-ar-retries');
     const action = btn.getAttribute('data-action');
 
     if (attMinSecAttr) {
@@ -8806,6 +10502,22 @@ export function buildRuntimeScript(initialConfig = {}) {
       saveState(state);
       renderDock();
       showToast('完成提醒最短耗时已设为 ' + sec + ' 秒');
+      return;
+    }
+    if (arBufferAttr) {
+      const sec = Math.max(5, Math.min(300, Math.round(Number(arBufferAttr) || 20)));
+      state.quotaResumeBufferSec = sec;
+      saveState(state);
+      renderDock();
+      showToast('额度恢复缓冲时间已设为 ' + sec + ' 秒');
+      return;
+    }
+    if (arRetriesAttr) {
+      const cnt = Math.max(1, Math.min(10, Math.round(Number(arRetriesAttr) || 3)));
+      state.quotaResumeMaxRetries = cnt;
+      saveState(state);
+      renderDock();
+      showToast('单次中断最大自动重试已设为 ' + cnt + ' 次');
       return;
     }
 
@@ -8878,6 +10590,33 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       renderDock();
       showToast(state.attentionEnabled ? '已开启后台完成 / 待审批提醒' : '已关闭后台提醒');
+    } else if (action === 'toggle-auto-resume') {
+      state.quotaAutoResume = !state.quotaAutoResume;
+      saveState(state);
+      if (state.quotaAutoResume) ensureAutoResumeTicker();
+      else if (!autoResumeStore.task) stopAutoResumeTicker();
+      renderDock();
+      showToast(state.quotaAutoResume ? '已开启额度耗尽自动续跑' : '已关闭额度耗尽自动续跑');
+    } else if (action === 'toggle-ar-autoswitch') {
+      state.quotaResumeAutoSwitch = !state.quotaResumeAutoSwitch;
+      saveState(state);
+      renderDock();
+      showToast(state.quotaResumeAutoSwitch ? '已开启空闲时自动切回中断会话' : '已关闭自动切回（将改为通知提醒）');
+    } else if (action === 'reset-ar-prompt') {
+      state.quotaResumePrompt = PAYLOAD.defaults.quotaResumePrompt;
+      saveState(state);
+      renderDock();
+      showToast('已恢复默认续跑指令');
+    } else if (action === 'ar-panel-arm') {
+      armQuotaAutoResume({ manual: true });
+      renderDock();
+    } else if (action === 'ar-panel-now') {
+      panelOpen = false;
+      renderDock();
+      executeQuotaAutoResume(true);
+    } else if (action === 'ar-panel-cancel') {
+      cancelQuotaAutoResume('已取消额度恢复自动续跑', true);
+      renderDock();
     } else if (action === 'toggle-att-sound') {
       state.attentionSound = !state.attentionSound;
       saveState(state);
@@ -9038,6 +10777,10 @@ export function buildRuntimeScript(initialConfig = {}) {
         saveState(state);
         applyTheme();
       }, 220);
+    } else if (t.getAttribute && t.getAttribute('data-ar-prompt') === '1') {
+      const nextVal = String(t.value || '').trim().slice(0, 240);
+      state.quotaResumePrompt = nextVal || PAYLOAD.defaults.quotaResumePrompt;
+      saveState(state);
     }
   });
 
@@ -9056,6 +10799,11 @@ export function buildRuntimeScript(initialConfig = {}) {
       saveState(state);
       applyTheme();
       if (state.customFont) showToast('已应用自定义字体 · ' + state.customFont);
+    } else if (t.getAttribute && t.getAttribute('data-ar-prompt') === '1') {
+      const nextVal = String(t.value || '').trim().slice(0, 240);
+      state.quotaResumePrompt = nextVal || PAYLOAD.defaults.quotaResumePrompt;
+      saveState(state);
+      showToast('已保存自动续跑指令');
     }
   });
 
@@ -9217,12 +10965,19 @@ export function buildRuntimeScript(initialConfig = {}) {
     streeLastConvId = extractConversationId();
     syncSidebarTreeUI();
     refreshRemoteTelemetry();
+    if (state.quotaAutoResume || (autoResumeStore && autoResumeStore.task)) {
+      ensureAutoResumeTicker();
+      renderAutoResumeBanner();
+    }
     telemetryPollTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        if (state.showVial || state.showTopQuota || state.showComposerWidgets) refreshRemoteTelemetry();
+        if (state.showVial || state.showTopQuota || state.showComposerWidgets || state.quotaAutoResume) refreshRemoteTelemetry();
         if (state.theme !== 'native' && state.sidebarTreeMode === 'tree') {
           refreshSessionTree(false);
         }
+      } else if (state.quotaAutoResume || (autoResumeStore && autoResumeStore.task)) {
+        // 后台时保持轻量遥测与自动续跑检测，确保挂机等待额度恢复也能准时触发
+        refreshRemoteTelemetry(true);
       }
     }, 15000);
     observer.observe(document.documentElement, {
@@ -9261,7 +11016,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.1.2',
+    version: '4.2.0',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -9399,6 +11154,31 @@ export function buildRuntimeScript(initialConfig = {}) {
     },
     syncTopBarLayout,
     inspectCssVars,
+    getAutoResumeState() {
+      const queue = Array.isArray(autoResumeStore.queue) ? autoResumeStore.queue.map((q) => Object.assign({}, q)) : [];
+      return {
+        enabled: Boolean(state.quotaAutoResume),
+        prompt: state.quotaResumePrompt,
+        bufferSec: state.quotaResumeBufferSec,
+        maxRetries: state.quotaResumeMaxRetries,
+        autoSwitch: Boolean(state.quotaResumeAutoSwitch),
+        task: autoResumeStore.task ? Object.assign({}, autoResumeStore.task) : null,
+        queue,
+        queueCount: (autoResumeStore.task ? 1 : 0) + queue.length,
+      };
+    },
+    armAutoResume(opts = {}) {
+      return armQuotaAutoResume(Object.assign({ manual: true }, opts));
+    },
+    cancelAutoResume(clearAll = false) {
+      cancelQuotaAutoResume(clearAll ? '已清空全部自动续跑队列' : '已取消自动续跑预约', true, Boolean(clearAll));
+      return this.getAutoResumeState();
+    },
+    triggerAutoResumeNow() {
+      return executeQuotaAutoResume(true);
+    },
+    parseQuotaWaitMsFromText,
+    isQuotaErrorText,
     destroy(opts = {}) {
       observer.disconnect();
       if (mutationTimer) clearTimeout(mutationTimer);
@@ -9414,6 +11194,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       stopSubfeedAutoTimer();
       stopAttentionTicker();
+      stopAutoResumeTicker();
       if (attentionAudioCtx && attentionAudioCtx.close) {
         try { attentionAudioCtx.close(); } catch (_) {}
         attentionAudioCtx = null;
@@ -9476,7 +11257,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.1.2',
+    version: '4.2.0',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
