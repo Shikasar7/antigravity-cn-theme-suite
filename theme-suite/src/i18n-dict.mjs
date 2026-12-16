@@ -710,6 +710,28 @@ export const EXACT_DICT = {
   'Search Conversations': '搜索对话',
   'Custom View': '自定义视图',
   'Not started': '未开始',
+
+  // Antigravity 2.41+ 新增界面文案（手动刷新计划与额度、模型额度页、浏览数据、环境设置）
+  'Refresh plan and quota': '刷新计划与额度',
+  'Refresh quota and credits data': '刷新额度与积分数据',
+  'Manage your model quota and credits.': '管理你的模型配额与 AI 积分。',
+  'Model Quota': '模型额度',
+  'Model Credits': '模型积分',
+  'Enable AI credit overages': '启用 AI 积分超额抵扣',
+  "When toggled on, Antigravity will use your AI credits to fulfill model requests once you're out of model quota. Antigravity will always use your model quota first before using AI credits.": '开启后，当模型配额耗尽时，Antigravity 将使用你的 AI 积分继续响应请求；系统始终优先消耗模型配额。',
+  'See Activity': '查看明细',
+  'Get More AI Credits': '获取更多 AI 积分',
+  'Search Settings': '搜索设置',
+  'Environment': '运行环境',
+  'Show All': '显示全部',
+  'Browsing data': '浏览数据',
+  'Clear history, cookies and site data from the built-in browser, or manage cookies for each site.': '清除内置浏览器的历史记录、Cookie 与站点数据，或按站点分别管理 Cookie。',
+  'Manage': '管理',
+  'Enter a URL (e.g. http://localhost:8080)': '输入网址（例如 http://localhost:8080）',
+  'Typeahead menu': '候选菜单',
+  'Zoom': '缩放',
+  'New': '新',
+  'Cancel (Ctrl+D)': '中断生成 (Ctrl+D)',
 };
 
 function zhDuration(raw) {
@@ -763,6 +785,16 @@ export const PATTERN_RULES = [
   { re: /^Hide (\d+) breakdowns?$/i, fn: (_, n) => `收起 ${n} 项明细` },
   { re: /^Updated\s+(.+)$/i, fn: (_, t) => `更新于 ${t}` },
   { re: /^More options for\s+(.+)$/i, fn: (_, name) => `更多「${name}」选项` },
+  { re: /^Available AI credits:\s*(.+)$/i, fn: (_, n) => `可用 AI 积分：${n}` },
+  { re: /^Cancel\s*\(([^)]{1,24})\)$/i, fn: (_, k) => `中断生成 (${k})` },
+  { re: /^Project:\s*(.+)$/i, fn: (_, name) => `项目：${name}` },
+  { re: /^Plugin:\s*(.+)$/i, fn: (_, name) => `插件：${name}` },
+  { re: /^Close\s+([^\s].{0,80})$/i, fn: (_, name) => `关闭 ${name}` },
+  { re: /^(\d+)\s+lines?\s+added,\s*(\d+)\s+lines?\s+removed$/i, fn: (_, a, b) => `新增 ${a} 行，删除 ${b} 行` },
+  { re: /^Send feedback as\s+(.+)$/i, fn: (_, acct) => `以 ${acct} 身份提交反馈` },
+  { re: /^Remove shortcut\s+(.+?)\s+for\s+(.+)$/i, fn: (_, key, act) => `移除「${act}」的快捷键 ${key}` },
+  { re: /^Add shortcut for\s+(.+)$/i, fn: (_, act) => `为「${act}」添加快捷键` },
+  { re: /^Shortcut\s+(.+?)\s+for\s+(.+)$/i, fn: (_, key, act) => `「${act}」快捷键：${key}` },
   { re: /^Just now$/i, fn: () => '刚刚' },
   { re: /^Yesterday$/i, fn: () => '昨天' },
   { re: /^Today$/i, fn: () => '今天' },
@@ -772,7 +804,7 @@ const LOWER_INDEX = new Map(
   Object.entries(EXACT_DICT).map(([k, v]) => [k.toLowerCase(), v]),
 );
 
-const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|updated\s+|more options for\s+|just now$|yesterday$|today$)/i;
+const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|updated\s+|more options for\s+|available ai credits:|cancel\s*\(|project:|plugin:|close\s+|send feedback as\s+|remove shortcut\s+|add shortcut for\s+|shortcut\s+|just now$|yesterday$|today$)/i;
 
 export function isCodeLikeText(text) {
   const s = text.trim();

@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.2.0',
+  [string]$Version = '4.2.1',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件 v4.2.0：新增 F9「额度耗尽自动续跑」功能——纯只读扫描本地 conversations/*.db（step_type=17）与页面告警，精准捕获前台与后台多会话 429 / AI credits balance is too low 中断；会话输入框正上方直出 Claude Code 风格内联提示卡片（实时倒计时、立即继续、+5m 与定点取消自动续跑）；支持跨会话自动排队、6 小时智能长周期探测与官方额度恢复提前唤醒。'
+  notes       = 'Antigravity 美化汉化套件 v4.2.1：全面适配 Antigravity 2.41.x——遥测面板「模型配额池」新增「刷新对齐」按钮一键联动 2.41+ 原生刷新计划与额度入口，并将慢网轮询延长至约 4.8s 防止采样旧缓存；补齐 2.41 模型菜单、设置模型积分/浏览数据及高频控件汉化；修复大弹窗后台 rAF 节流导致的后半段漏翻，并加固浅色主题下嵌套 .dark/.theme-standalone 容器变量覆盖。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

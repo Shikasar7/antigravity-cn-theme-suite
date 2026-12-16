@@ -85,7 +85,7 @@ function Read-Choice {
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "          Antigravity 美化汉化套件 一键安装器" -ForegroundColor Cyan
-Write-Host "   v4.2.0 | 八套主题 | 新增额度耗尽自动续跑（Claude Code 风格会话内提示卡片 / 后台多会话队列 / 6h 长周期探测）" -ForegroundColor DarkCyan
+Write-Host "   v4.2.1 | 八套主题 | 全面适配 Antigravity 2.41.x（原生额度刷新对齐 / 新增词条汉化 / 大弹窗兜底汉化 / 额度耗尽自动续跑）" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 

@@ -2012,3 +2012,63 @@ test('F9 额度耗尽检测、重置倒计时解析与自动续跑运行时回�
   assert.match(runtimeSrc, /AUTO_RESUME_PURE_DUR_RE\.test\(text\)/);
   assert.match(runtimeSrc, /streeNativeTitles && streeNativeTitles\.has\(cid\)/);
 });
+
+test('Antigravity 2.41+ 适配：新增汉化词条与正则、官方额度刷新按钮联动与嵌套 .dark 变量加固', () => {
+  // 1. Antigravity 2.41.0 / 2.41.1 新增精确词条
+  const exactCases = [
+    ['Refresh plan and quota', '刷新计划与额度'],
+    ['Refresh quota and credits data', '刷新额度与积分数据'],
+    ['Manage your model quota and credits.', '管理你的模型配额与 AI 积分。'],
+    ['Model Quota', '模型额度'],
+    ['Model Credits', '模型积分'],
+    ['Enable AI credit overages', '启用 AI 积分超额抵扣'],
+    ['See Activity', '查看明细'],
+    ['Get More AI Credits', '获取更多 AI 积分'],
+    ['Search Settings', '搜索设置'],
+    ['Environment', '运行环境'],
+    ['Show All', '显示全部'],
+    ['Browsing data', '浏览数据'],
+    ['Manage', '管理'],
+    ['Enter a URL (e.g. http://localhost:8080)', '输入网址（例如 http://localhost:8080）'],
+    ['Typeahead menu', '候选菜单'],
+    ['Zoom', '缩放'],
+    ['New', '新'],
+    ['Cancel (Ctrl+D)', '中断生成 (Ctrl+D)'],
+  ];
+  for (const [en, zh] of exactCases) {
+    assert.equal(translateUiString(en), zh, `精确词条 "${en}" 应译为 "${zh}"`);
+  }
+
+  // 2. 动态正则词条（不误伤文件名、URL 与代码）
+  assert.equal(translateUiString('Available AI credits: 0'), '可用 AI 积分：0');
+  assert.equal(translateUiString('Available AI credits: 1,250'), '可用 AI 积分：1,250');
+  assert.equal(translateUiString('Cancel (Cmd+D)'), '中断生成 (Cmd+D)');
+  assert.equal(translateUiString('Project: Antigravity Plugins'), '项目：Antigravity Plugins');
+  assert.equal(translateUiString('Plugin: google-flow'), '插件：google-flow');
+  assert.equal(translateUiString('Close FEATURE-SPEC-v4.0.md'), '关闭 FEATURE-SPEC-v4.0.md');
+  assert.equal(translateUiString('2 lines added, 0 lines removed'), '新增 2 行，删除 0 行');
+  assert.equal(translateUiString('Send feedback as demo@example.com'), '以 demo@example.com 身份提交反馈');
+  assert.equal(translateUiString('Remove shortcut Ctrl+J for Toggle Terminal'), '移除「Toggle Terminal」的快捷键 Ctrl+J');
+  assert.equal(translateUiString('Add shortcut for Toggle Terminal'), '为「Toggle Terminal」添加快捷键');
+  assert.equal(translateUiString('Shortcut Ctrl+` for Toggle Terminal'), null, '含反引号的代码风格串应被 isCodeLikeText 保护');
+  assert.equal(translateUiString('Shortcut Ctrl+Shift+5 for Split Terminal'), '「Split Terminal」快捷键：Ctrl+Shift+5');
+  assert.equal(translateUiString('https://example.com/Close/foo'), null);
+  assert.equal(translateUiString('runtime-bundle.mjs'), null);
+
+  // 3. 主题 CSS 覆盖嵌套 .dark 与 .theme-standalone 容器
+  const lightCss = buildThemeCss('warm-paper');
+  assert.match(lightCss, /html\[data-agy-suite-theme="warm-paper"\] \.theme-standalone,/);
+  assert.match(lightCss, /html\[data-agy-suite-theme="warm-paper"\] \.dark,/);
+
+  // 4. 运行时产物语法与 2.41+ 官方刷新联动及慢网轮询回归校验
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /model-selector-header-refresh/);
+  assert.match(runtimeSrc, /hasHeaderRefreshSpin/);
+  assert.match(runtimeSrc, /tries < 8 && !officialQuotaRetryTimer/);
+  assert.match(runtimeSrc, /data-holo-act="refresh-official-usage"/);
+  assert.match(runtimeSrc, /refreshOfficialUsage:/);
+  assert.match(runtimeSrc, /Available AI credits:/);
+  assert.match(runtimeSrc, /lines\?\\s\+added/);
+  assert.match(runtimeSrc, /sel \+ ' \.theme-standalone, ' \+ sel \+ ' \.dark, '/);
+});

@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.2.0
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.2.1
  *
  * 完整功能矩阵：
  * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
@@ -415,7 +415,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       : '';
 
     return [
-      ':root, ' + sel + ', ' + sel + '.dark, ' + sel + '.light, ' + sel + ' body, ' + sel + ' body[data-agy-theme], ' + sel + ' .agy-shell, ' + sel + ' .agy-inset-shell, ' + sel + ' .agy-sheet, ' + sel + ' .surface-opaque, ' + sel + ' [data-theme] {',
+      ':root, ' + sel + ', ' + sel + '.dark, ' + sel + '.light, ' + sel + ' body, ' + sel + ' body[data-agy-theme], ' + sel + ' .theme-standalone, ' + sel + ' .dark, ' + sel + ' .agy-shell, ' + sel + ' .agy-inset-shell, ' + sel + ' .agy-sheet, ' + sel + ' .surface-opaque, ' + sel + ' [data-theme] {',
       '  color-scheme: ' + theme.mode + ' !important;',
       '  ' + varDecls,
       '}',
@@ -695,6 +695,16 @@ export function buildRuntimeScript(initialConfig = {}) {
     { re: /^Hide (\\d+) breakdowns?$/i, fn: (_, n) => '收起 ' + n + ' 项明细' },
     { re: /^Updated\\s+(.+)$/i, fn: (_, t) => '更新于 ' + t },
     { re: /^More options for\\s+(.+)$/i, fn: (_, name) => '更多「' + name + '」选项' },
+    { re: /^Available AI credits:\\s*(.+)$/i, fn: (_, n) => '可用 AI 积分：' + n },
+    { re: /^Cancel\\s*\\(([^)]{1,24})\\)$/i, fn: (_, k) => '中断生成 (' + k + ')' },
+    { re: /^Project:\\s*(.+)$/i, fn: (_, name) => '项目：' + name },
+    { re: /^Plugin:\\s*(.+)$/i, fn: (_, name) => '插件：' + name },
+    { re: /^Close\\s+([^\\s].{0,80})$/i, fn: (_, name) => '关闭 ' + name },
+    { re: /^(\\d+)\\s+lines?\\s+added,\\s*(\\d+)\\s+lines?\\s+removed$/i, fn: (_, a, b) => '新增 ' + a + ' 行，删除 ' + b + ' 行' },
+    { re: /^Send feedback as\\s+(.+)$/i, fn: (_, acct) => '以 ' + acct + ' 身份提交反馈' },
+    { re: /^Remove shortcut\\s+(.+?)\\s+for\\s+(.+)$/i, fn: (_, key, act) => '移除「' + act + '」的快捷键 ' + key },
+    { re: /^Add shortcut for\\s+(.+)$/i, fn: (_, act) => '为「' + act + '」添加快捷键' },
+    { re: /^Shortcut\\s+(.+?)\\s+for\\s+(.+)$/i, fn: (_, key, act) => '「' + act + '」快捷键：' + key },
     { re: /^Just now$/i, fn: () => '刚刚' },
     { re: /^Yesterday$/i, fn: () => '昨天' },
     { re: /^Today$/i, fn: () => '今天' },
@@ -716,7 +726,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     return false;
   }
 
-  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|updated\\s+|more options for\\s+|just now$|yesterday$|today$)/i;
+  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|updated\\s+|more options for\\s+|available ai credits:|cancel\\s*\\(|project:|plugin:|close\\s+|send feedback as\\s+|remove shortcut\\s+|add shortcut for\\s+|shortcut\\s+|just now$|yesterday$|today$)/i;
 
   function translateText(raw) {
     if (typeof raw !== 'string') return null;
@@ -1151,6 +1161,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   const OFFICIAL_QUOTA_KEY = 'agy_theme_suite_official_quota_v1';
   let officialQuotaAnchor = null;
   let officialQuotaRetryTimer = null;
+  let officialQuotaForceToastUntil = 0;
 
   function loadOfficialQuotaAnchor() {
     try {
@@ -1254,8 +1265,9 @@ export function buildRuntimeScript(initialConfig = {}) {
     return { gemini, claude };
   }
 
-  function scanOfficialUsagePopover() {
+  function scanOfficialUsagePopover(attempt) {
     // 纯被动读取页面已渲染的官方「用量统计」弹层文本（绝不发送任何私有 RPC），且在加载转圈未消失前跳过以防采样旧快照
+    const tries = Number.isFinite(attempt) ? attempt : 0;
     try {
       const candidates = document.querySelectorAll('[role="dialog"], [role="menu"], .agy-overlay, [data-radix-popper-content-wrapper], [class*="popover"], [class*="floating"], div[style*="position: fixed"], div[style*="z-index"]');
       let matchedEl = null;
@@ -1274,18 +1286,24 @@ export function buildRuntimeScript(initialConfig = {}) {
       }
       if (!matchedEl) return false;
 
-      // 关键防跳变护栏：若右上角官方加载转圈或 Refreshing... 状态仍在显示，延后 700ms 待其加载完毕再锚定
+      // 关键防跳变护栏：若官方加载转圈、Refreshing... 状态或 2.41+ 模型菜单顶部刷新按钮仍在请求中，延后 600ms 轮询（最多 8 次 ≈ 4.8s）待其加载完毕再锚定
       const statusNode = matchedEl.querySelector('[role="status"]');
       const hasRefreshingStatus = Boolean(statusNode && /refreshing|loading|刷新中/i.test(String(statusNode.textContent || '')));
-      const hasSpinner = hasRefreshingStatus || Boolean(
+      const headerRefreshBtn = document.querySelector('[data-testid="model-selector-header-refresh"]');
+      const hasHeaderRefreshSpin = Boolean(
+        headerRefreshBtn &&
+        headerRefreshBtn.getClientRects().length > 0 &&
+        (headerRefreshBtn.disabled || headerRefreshBtn.querySelector('.animate-spin, [class*="animate-spin"]'))
+      );
+      const hasSpinner = hasRefreshingStatus || hasHeaderRefreshSpin || Boolean(
         matchedEl.querySelector('.animate-spin, [class*="animate-spin"], [role="progressbar"], [data-testid*="loading"], [data-testid*="spinner"]')
       );
       if (hasSpinner) {
-        if (!officialQuotaRetryTimer) {
+        if (tries < 8 && !officialQuotaRetryTimer) {
           officialQuotaRetryTimer = setTimeout(() => {
             officialQuotaRetryTimer = null;
-            scanOfficialUsagePopover();
-          }, 700);
+            scanOfficialUsagePopover(tries + 1);
+          }, 600);
         }
         return false;
       }
@@ -1334,11 +1352,13 @@ export function buildRuntimeScript(initialConfig = {}) {
       renderVial();
       syncComposerInlineWidgets();
       if (typeof onOfficialQuotaUpdated === 'function') onOfficialQuotaUpdated(nextAnchor);
-      if (prevSig !== nextSig && (!prev.syncedAtMs || now - prev.syncedAtMs > 15000)) {
+      const forcedToast = officialQuotaForceToastUntil > now;
+      if (forcedToast) officialQuotaForceToastUntil = 0;
+      if (forcedToast || (prevSig !== nextSig && (!prev.syncedAtMs || now - prev.syncedAtMs > 15000))) {
         const g5 = nextAnchor.gemini?.fiveH?.pct;
         const g7 = nextAnchor.gemini?.weekly?.pct;
         if (typeof g5 === 'number' || typeof g7 === 'number') {
-          showToast('已与官方用量自动对齐（5h ' + (g5 ?? '--') + '% · 周 ' + (g7 ?? '--') + '%）');
+          showToast((forcedToast ? '官方用量已刷新并对齐' : '已与官方用量自动对齐') + '（5h ' + (g5 ?? '--') + '% · 周 ' + (g7 ?? '--') + '%）');
         }
       }
       return true;
@@ -1615,31 +1635,47 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   let mutationTimer = null;
   let overflowI18nRaf = 0;
+  let overflowI18nFallbackTimer = null;
   const overflowI18nRoots = new Set();
 
-  function scheduleOverflowI18n() {
-    if (overflowI18nRaf || overflowI18nRoots.size === 0) return;
-    overflowI18nRaf = requestAnimationFrame(() => {
+  function drainOverflowI18n() {
+    if (overflowI18nRaf) {
+      cancelAnimationFrame(overflowI18nRaf);
       overflowI18nRaf = 0;
-      if (!state.langZh || overflowI18nRoots.size === 0) {
-        overflowI18nRoots.clear();
-        return;
-      }
-      const roots = Array.from(overflowI18nRoots);
+    }
+    if (overflowI18nFallbackTimer) {
+      clearTimeout(overflowI18nFallbackTimer);
+      overflowI18nFallbackTimer = null;
+    }
+    if (!state.langZh || overflowI18nRoots.size === 0) {
       overflowI18nRoots.clear();
-      const deadline = performance.now() + 14;
-      for (let i = 0; i < roots.length; i++) {
-        const r = roots[i];
-        if (!document.contains(r)) continue;
-        // 每帧至少完整消化 1 个溢出的子树，彻底避免反复重入死循环
-        if (i > 0 && performance.now() > deadline) {
-          for (let j = i; j < roots.length; j++) overflowI18nRoots.add(roots[j]);
-          scheduleOverflowI18n();
-          break;
-        }
-        applyI18nSubtree(r, null);
+      return;
+    }
+    const roots = Array.from(overflowI18nRoots);
+    overflowI18nRoots.clear();
+    const deadline = performance.now() + 14;
+    for (let i = 0; i < roots.length; i++) {
+      const r = roots[i];
+      if (!document.contains(r)) continue;
+      // 每帧至少完整消化 1 个溢出的子树，彻底避免反复重入死循环
+      if (i > 0 && performance.now() > deadline) {
+        for (let j = i; j < roots.length; j++) overflowI18nRoots.add(roots[j]);
+        scheduleOverflowI18n();
+        break;
       }
-    });
+      applyI18nSubtree(r, null);
+    }
+  }
+
+  function scheduleOverflowI18n() {
+    if (overflowI18nRaf || overflowI18nFallbackTimer || overflowI18nRoots.size === 0) return;
+    if (document.visibilityState === 'hidden') {
+      overflowI18nFallbackTimer = setTimeout(drainOverflowI18n, 32);
+      return;
+    }
+    overflowI18nRaf = requestAnimationFrame(drainOverflowI18n);
+    // 防止窗口被遮挡/失焦导致 rAF 节流，120ms 后自动兜底消化溢出子树
+    overflowI18nFallbackTimer = setTimeout(drainOverflowI18n, 120);
   }
 
   function hasAncestorInSet(el, set) {
@@ -4905,25 +4941,37 @@ export function buildRuntimeScript(initialConfig = {}) {
     }
   });
 
-  async function openNativeUsageView() {
+  async function openNativeUsageView(opts) {
+    const forceRefresh = Boolean(opts && opts.forceRefresh);
     const trig = document.querySelector('[data-testid="model-selector-trigger"]');
     if (!trig) {
       showToast('未找到原生模型用量入口');
-      return;
+      return false;
     }
     const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
     trig.click();
     await sleep(160);
+    // 联动 Antigravity 2.41.0+ 模型菜单顶部原生「刷新计划与额度」按钮（纯 UI 点击，零私有 RPC）
+    if (forceRefresh) {
+      officialQuotaForceToastUntil = Date.now() + 8000;
+      const refreshBtn = document.querySelector('[data-testid="model-selector-header-refresh"]');
+      if (refreshBtn && !refreshBtn.disabled) {
+        refreshBtn.click();
+        await sleep(120);
+      }
+    }
     const usageItem = document.querySelector('[data-testid="model-selector-view-usage"]');
     if (usageItem) {
       usageItem.click();
       vialCardOpen = false;
       renderDock();
-      setTimeout(() => scanOfficialUsagePopover(), 400);
-      setTimeout(() => scanOfficialUsagePopover(), 1300);
+      setTimeout(() => scanOfficialUsagePopover(0), 400);
+      setTimeout(() => scanOfficialUsagePopover(0), 1400);
+      return true;
     } else {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       showToast('未在模型菜单中找到官方用量入口');
+      return false;
     }
   }
 
@@ -9384,6 +9432,8 @@ export function buildRuntimeScript(initialConfig = {}) {
       triggerQuickCompact();
     } else if (act === 'official-usage') {
       await openNativeUsageView();
+    } else if (act === 'refresh-official-usage') {
+      await openNativeUsageView({ forceRefresh: true });
     } else if (act === 'open-brain') {
       const r = await callNativeBridge('open-brain-dir', {});
       showToast(r && r.ok ? '已打开本地轨迹缓存目录' : ((r && r.error) || '打开目录失败'));
@@ -9802,15 +9852,18 @@ export function buildRuntimeScript(initialConfig = {}) {
         '</div>' +
         '<div class="holo-box">' +
           '<div class="holo-row">' +
-            '<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-              '<span style="font-weight:600;">模型配额池</span>' +
-              '<span class="pool-seg">' +
-                '<button type="button" class="pool-seg-btn' + (!isWeeklyView ? ' active' : '') + '" data-pool-win="5h">5h</button>' +
-                '<button type="button" class="pool-seg-btn' + (isWeeklyView ? ' active' : '') + '" data-pool-win="7d">周 7d</button>' +
-              '</span>' +
-              calBadgeHtml +
+            '<span style="font-weight:600;">模型配额池</span>' +
+            '<span class="pool-seg">' +
+              '<button type="button" class="pool-seg-btn' + (!isWeeklyView ? ' active' : '') + '" data-pool-win="5h">5h</button>' +
+              '<button type="button" class="pool-seg-btn' + (isWeeklyView ? ' active' : '') + '" data-pool-win="7d">周 7d</button>' +
             '</span>' +
-            '<button type="button" class="mini-act-btn" data-holo-act="official-usage" style="white-space:nowrap;flex-shrink:0;">官方用量 ↗</button>' +
+          '</div>' +
+          '<div class="holo-row" style="margin-top:4px;">' +
+            calBadgeHtml +
+            '<span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">' +
+              '<button type="button" class="mini-act-btn" data-holo-act="refresh-official-usage" title="触发 Antigravity 2.41+ 原生「刷新计划与额度」并自动对齐官方 5h / 7d 配额" style="white-space:nowrap;">' + uiIcon('reset', 11) + '<span>刷新对齐</span></button>' +
+              '<button type="button" class="mini-act-btn" data-holo-act="official-usage" style="white-space:nowrap;">官方用量 ↗</button>' +
+            '</span>' +
           '</div>' +
           '<div class="pool-list">' + poolsHtml + weeklyFooterHtml + '</div>' +
         '</div>' +
@@ -10054,7 +10107,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.2.0' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.2.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -10224,7 +10277,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.2.0</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.2.1</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -10316,7 +10369,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.2.0</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.2.1</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -10363,7 +10416,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.2.0')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.2.1')));
       }
     });
   }
@@ -10390,7 +10443,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.2.0</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.2.1</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -11016,7 +11069,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.2.0',
+    version: '4.2.1',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -11093,6 +11146,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     playAttentionChime,
     getOfficialQuotaAnchor() { return officialQuotaAnchor; },
     scanOfficialUsagePopover,
+    refreshOfficialUsage: () => openNativeUsageView({ forceRefresh: true }),
     parseOfficialQuotaText,
     parseDurationTextToMs,
     setFont(fontId) {
@@ -11182,7 +11236,8 @@ export function buildRuntimeScript(initialConfig = {}) {
     destroy(opts = {}) {
       observer.disconnect();
       if (mutationTimer) clearTimeout(mutationTimer);
-      if (overflowI18nRaf) cancelAnimationFrame(overflowI18nRaf);
+      if (overflowI18nRaf) { cancelAnimationFrame(overflowI18nRaf); overflowI18nRaf = 0; }
+      if (overflowI18nFallbackTimer) { clearTimeout(overflowI18nFallbackTimer); overflowI18nFallbackTimer = null; }
       overflowI18nRoots.clear();
       if (telemetryPollTimer) clearInterval(telemetryPollTimer);
       if (streeAutoRefreshTimer) clearTimeout(streeAutoRefreshTimer);
@@ -11257,7 +11312,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.2.0',
+    version: '4.2.1',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
