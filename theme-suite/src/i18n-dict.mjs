@@ -32,6 +32,9 @@ export const PROTECTED_SELECTOR = [
   '[data-code-block]',
   '[data-language]',
   '[data-agy-no-i18n]',
+  '[data-testid="tab-file-tree-sidebar"]',
+  '[data-testid="breadcrumb-segment"]',
+  '[data-testid="project-header-name"]',
   '#agy-theme-suite-host',
 ].join(',');
 
@@ -732,6 +735,52 @@ export const EXACT_DICT = {
   'Zoom': '缩放',
   'New': '新',
   'Cancel (Ctrl+D)': '中断生成 (Ctrl+D)',
+
+  // Antigravity 2.41.3 实测补全（全局/工具权限、账号隐私、节日细节、自定义预算、图片批注与各自定义菜单）
+  'Global Permissions': '全局权限',
+  'Configure global allowed and denied resource permissions.': '配置全局允许与拒绝的资源访问权限。',
+  'Permission preset': '权限预设',
+  'Tool permissions': '工具权限',
+  'Modify permissions for file, terminal, and MCP tools.': '修改文件、终端与 MCP 工具的执行权限。',
+  'Network access rules': '网络访问规则',
+  'Configure allowed and denied URLs for reading.': '配置允许与拒绝读取的网址列表。',
+  'File access rules': '文件访问规则',
+  'Configure allowed and denied paths for file reads and writes.': '配置允许与拒绝读写的文件路径。',
+  'Terminal commands': '终端命令',
+  'Configure allowed terminal commands.': '配置允许执行的终端命令规则。',
+  'MCP tools': 'MCP 工具',
+  'Configure external tools via Model Context Protocol.': '通过 Model Context Protocol 配置外部工具。',
+  'Plugin permissions': '插件权限',
+  'Changes plugins can make without asking.': '插件无需询问即可执行的更改。',
+  'Hide name and email': '隐藏姓名与邮箱',
+  'Hide your name, email, and profile photo from the greeting, settings, and feedback screens.': '在欢迎页、设置页与反馈页隐藏你的姓名、邮箱和头像。',
+  'Upgrade to AI Ultra': '升级至 AI Ultra',
+  'Seasonal touches': '节日装饰细节',
+  'Small holiday details through Jan 1': '在 1 月 1 日前展示细微节日装点',
+  'Customization token budget exceeded. Large customizations are excluded from context.': '自定义内容 Token 预算已超出，体积较大的自定义项已从上下文中排除。',
+  'Queue until after the current turn.': '排队等待当前回合结束后发送。',
+  'Send after the current tool call.': '在当前工具调用结束后立即发送。',
+  'Press Enter to send, Shift+Enter for a new line.': '按 Enter 发送，Shift+Enter 换行。',
+  'Press Ctrl+Enter to send, Enter for a new line.': '按 Ctrl+Enter 发送，Enter 换行。',
+  'Voice volume': '语音音量',
+  'Drag to select a region to comment': '拖动框选区域以添加批注',
+  'Folder': '文件夹',
+  'Mentions': '引用',
+  'Actions': '操作',
+  'Drive': '云端硬盘',
+  'Set up': '去配置',
+  'Pull Requests': '拉取请求',
+  'Side Questions': '侧边追问',
+  'Goals': '目标',
+  'Documents': '文档',
+  'Links': '链接',
+  'Modified Files': '已修改文件',
+  'Uploads': '已上传文件',
+  'Group By': '分组方式',
+  'Sort By': '排序方式',
+  'Manual Order': '手动排序',
+  'Archived Only': '仅看已归档',
+  'Show in Sidebar': '在侧边栏显示',
 };
 
 function zhDuration(raw) {
@@ -795,6 +844,11 @@ export const PATTERN_RULES = [
   { re: /^Remove shortcut\s+(.+?)\s+for\s+(.+)$/i, fn: (_, key, act) => `移除「${act}」的快捷键 ${key}` },
   { re: /^Add shortcut for\s+(.+)$/i, fn: (_, act) => `为「${act}」添加快捷键` },
   { re: /^Shortcut\s+(.+?)\s+for\s+(.+)$/i, fn: (_, key, act) => `「${act}」快捷键：${key}` },
+  { re: /^(\d+)\s+excluded$/i, fn: (_, n) => `已排除 ${n} 项` },
+  { re: /^Select model,\s*current:\s*(.+?)\.\s*Applies to \/btw and messages sent after this turn\.?$/i, fn: (_, m) => `选择模型（当前：${m}；将应用于 /btw 与本轮后的消息）` },
+  { re: /^Select model,\s*current:\s*(.+)$/i, fn: (_, m) => `选择模型（当前：${m}）` },
+  { re: /^Agent permissions preset selector,\s*current:\s*(.+)$/i, fn: (_, p) => `智能体权限预设（当前：${p}）` },
+  { re: /^Agent permissions preset:\s*(.+?),\s*Permissions cannot be changed while the agent is running\.?$/i, fn: (_, p) => `智能体权限预设：${p}（智能体运行期间无法更改）` },
   { re: /^Just now$/i, fn: () => '刚刚' },
   { re: /^Yesterday$/i, fn: () => '昨天' },
   { re: /^Today$/i, fn: () => '今天' },
@@ -804,7 +858,7 @@ const LOWER_INDEX = new Map(
   Object.entries(EXACT_DICT).map(([k, v]) => [k.toLowerCase(), v]),
 );
 
-const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|updated\s+|more options for\s+|available ai credits:|cancel\s*\(|project:|plugin:|close\s+|send feedback as\s+|remove shortcut\s+|add shortcut for\s+|shortcut\s+|just now$|yesterday$|today$)/i;
+const PATTERN_FAST_PREFIX = /^(?:\d|%|thought\b|worked\b|explored\b|analyzed\b|edited\b|read\b|turn\b|load\b|version\b|resets\b|you have\b|your plan:|show\b|hide\b|updated\s+|more options for\s+|available ai credits:|cancel\s*\(|project:|plugin:|close\s+|send feedback as\s+|remove shortcut\s+|add shortcut for\s+|shortcut\s+|select model,\s*current:|agent permissions preset(?:\s+selector,\s*current|:)|just now$|yesterday$|today$)/i;
 
 export function isCodeLikeText(text) {
   const s = text.trim();

@@ -2071,4 +2071,56 @@ test('Antigravity 2.41+ 适配：新增汉化词条与正则、官方额度刷�
   assert.match(runtimeSrc, /Available AI credits:/);
   assert.match(runtimeSrc, /lines\?\\s\+added/);
   assert.match(runtimeSrc, /sel \+ ' \.theme-standalone, ' \+ sel \+ ' \.dark, '/);
+
+  // 5. Antigravity 2.41.3 补全词条、文件树保护与 openNativeUsageView 防误关轮询回归
+  const exact2413Cases = [
+    ['Global Permissions', '全局权限'],
+    ['Permission preset', '权限预设'],
+    ['Tool permissions', '工具权限'],
+    ['Tool Permissions', '工具权限'],
+    ['Network access rules', '网络访问规则'],
+    ['File access rules', '文件访问规则'],
+    ['Terminal commands', '终端命令'],
+    ['MCP tools', 'MCP 工具'],
+    ['Mcp Tools', 'MCP 工具'],
+    ['Plugin permissions', '插件权限'],
+    ['Hide name and email', '隐藏姓名与邮箱'],
+    ['Upgrade to AI Ultra', '升级至 AI Ultra'],
+    ['Seasonal touches', '节日装饰细节'],
+    ['Small holiday details through Jan 1', '在 1 月 1 日前展示细微节日装点'],
+    ['Voice volume', '语音音量'],
+    ['Drag to select a region to comment', '拖动框选区域以添加批注'],
+    ['Pull Requests', '拉取请求'],
+    ['Side Questions', '侧边追问'],
+    ['Modified Files', '已修改文件'],
+    ['Group By', '分组方式'],
+    ['Sort By', '排序方式'],
+    ['Manual Order', '手动排序'],
+    ['Archived Only', '仅看已归档'],
+    ['Show in Sidebar', '在侧边栏显示'],
+  ];
+  for (const [en, zh] of exact2413Cases) {
+    assert.equal(translateUiString(en), zh, `2.41.3 精确词条 "${en}" 应译为 "${zh}"`);
+  }
+  assert.equal(translateUiString('12 excluded'), '已排除 12 项');
+  assert.equal(translateUiString('Select model, current: Gemini 4 Neon High'), '选择模型（当前：Gemini 4 Neon High）');
+  assert.equal(
+    translateUiString('Select model, current: Gemini 4 Neon High. Applies to /btw and messages sent after this turn'),
+    '选择模型（当前：Gemini 4 Neon High；将应用于 /btw 与本轮后的消息）',
+  );
+  assert.equal(translateUiString('Agent permissions preset selector, current: Turbo'), '智能体权限预设（当前：Turbo）');
+  assert.equal(
+    translateUiString('Agent permissions preset: Turbo, Permissions cannot be changed while the agent is running'),
+    '智能体权限预设：Turbo（智能体运行期间无法更改）',
+  );
+
+  // 文件树、路径面包屑与项目名称均应被保护，避免短词误翻真实目录名
+  assert.match(runtimeSrc, /\[data-testid="tab-file-tree-sidebar"\]/);
+  assert.match(runtimeSrc, /\[data-testid="breadcrumb-segment"\]/);
+  assert.match(runtimeSrc, /\[data-testid="project-header-name"\]/);
+
+  // openNativeUsageView 需具备菜单已展开复用 + 短轮询等待渲染
+  assert.match(runtimeSrc, /const findVisibleUsage = \(\) =>/);
+  assert.match(runtimeSrc, /if \(!usageItem && !refreshBtn\)/);
+  assert.match(runtimeSrc, /for \(let i = 0; i < 10; i\+\+\)/);
 });

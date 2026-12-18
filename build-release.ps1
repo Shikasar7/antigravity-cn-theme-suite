@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.2.1',
+  [string]$Version = '4.2.2',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件 v4.2.1：全面适配 Antigravity 2.41.x——遥测面板「模型配额池」新增「刷新对齐」按钮一键联动 2.41+ 原生刷新计划与额度入口，并将慢网轮询延长至约 4.8s 防止采样旧缓存；补齐 2.41 模型菜单、设置模型积分/浏览数据及高频控件汉化；修复大弹窗后台 rAF 节流导致的后半段漏翻，并加固浅色主题下嵌套 .dark/.theme-standalone 容器变量覆盖。'
+  notes       = 'Antigravity 美化汉化套件 v4.2.2：适配 Antigravity 2.41.3——加固「刷新对齐」状态判断与菜单渲染短轮询（已展开时直接复用不误关，繁忙时段降低误报）；补齐 40+ 条全局/工具权限、账号隐私、节日细节、自定义预算、图片预览批注、添加上下文、Overview/侧边栏/插件自定义菜单及底部动态状态提示汉化，并新增文件树、路径面包屑与项目名称防误翻保护。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

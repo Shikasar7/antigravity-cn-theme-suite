@@ -1,5 +1,5 @@
 /**
- * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.2.1
+ * Antigravity 2.0 美化汉化套件 — 自包含浏览器运行时 v4.2.2
  *
  * 完整功能矩阵：
  * - 八套精雕主题（黑银丝绸 WebGL2 / 暖纸莫兰迪 / 墨玉暖暗 / 霜瓷极简 / 苹果液态玻璃 / 绯墨撞色 / 国风水墨 / 极简纯白）+ 原生还原（Alt+1~8 / Alt+0）
@@ -705,6 +705,11 @@ export function buildRuntimeScript(initialConfig = {}) {
     { re: /^Remove shortcut\\s+(.+?)\\s+for\\s+(.+)$/i, fn: (_, key, act) => '移除「' + act + '」的快捷键 ' + key },
     { re: /^Add shortcut for\\s+(.+)$/i, fn: (_, act) => '为「' + act + '」添加快捷键' },
     { re: /^Shortcut\\s+(.+?)\\s+for\\s+(.+)$/i, fn: (_, key, act) => '「' + act + '」快捷键：' + key },
+    { re: /^(\\d+)\\s+excluded$/i, fn: (_, n) => '已排除 ' + n + ' 项' },
+    { re: /^Select model,\\s*current:\\s*(.+?)\\.\\s*Applies to \\/btw and messages sent after this turn\\.?$/i, fn: (_, m) => '选择模型（当前：' + m + '；将应用于 /btw 与本轮后的消息）' },
+    { re: /^Select model,\\s*current:\\s*(.+)$/i, fn: (_, m) => '选择模型（当前：' + m + '）' },
+    { re: /^Agent permissions preset selector,\\s*current:\\s*(.+)$/i, fn: (_, p) => '智能体权限预设（当前：' + p + '）' },
+    { re: /^Agent permissions preset:\\s*(.+?),\\s*Permissions cannot be changed while the agent is running\\.?$/i, fn: (_, p) => '智能体权限预设：' + p + '（智能体运行期间无法更改）' },
     { re: /^Just now$/i, fn: () => '刚刚' },
     { re: /^Yesterday$/i, fn: () => '昨天' },
     { re: /^Today$/i, fn: () => '今天' },
@@ -726,7 +731,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     return false;
   }
 
-  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|updated\\s+|more options for\\s+|available ai credits:|cancel\\s*\\(|project:|plugin:|close\\s+|send feedback as\\s+|remove shortcut\\s+|add shortcut for\\s+|shortcut\\s+|just now$|yesterday$|today$)/i;
+  const PATTERN_FAST_PREFIX = /^(?:\\d|%|thought\\b|worked\\b|explored\\b|analyzed\\b|edited\\b|read\\b|turn\\b|load\\b|version\\b|resets\\b|you have\\b|your plan:|show\\b|hide\\b|updated\\s+|more options for\\s+|available ai credits:|cancel\\s*\\(|project:|plugin:|close\\s+|send feedback as\\s+|remove shortcut\\s+|add shortcut for\\s+|shortcut\\s+|select model,\\s*current:|agent permissions preset(?:\\s+selector,\\s*current|:)|just now$|yesterday$|today$)/i;
 
   function translateText(raw) {
     if (typeof raw !== 'string') return null;
@@ -820,7 +825,7 @@ export function buildRuntimeScript(initialConfig = {}) {
     translatedCount = 0;
   }
 
-  const SUBTREE_SKIP_SELECTOR = 'code,pre,kbd,samp,var,script,style,noscript,svg,math,.monaco-editor,.monaco-diff-editor,.xterm,.cm-editor,.CodeMirror,.hljs,.shiki,[data-code-block],[data-language],[data-agy-no-i18n],#agy-theme-suite-host';
+  const SUBTREE_SKIP_SELECTOR = 'code,pre,kbd,samp,var,script,style,noscript,svg,math,.monaco-editor,.monaco-diff-editor,.xterm,.cm-editor,.CodeMirror,.hljs,.shiki,[data-code-block],[data-language],[data-agy-no-i18n],[data-testid="tab-file-tree-sidebar"],[data-testid="breadcrumb-segment"],[data-testid="project-header-name"],#agy-theme-suite-host';
 
   function translateTextNode(node, fastTrusted) {
     if (!node || node.nodeType !== 3) return;
@@ -4949,24 +4954,45 @@ export function buildRuntimeScript(initialConfig = {}) {
       return false;
     }
     const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-    trig.click();
-    await sleep(160);
-    // 联动 Antigravity 2.41.0+ 模型菜单顶部原生「刷新计划与额度」按钮（纯 UI 点击，零私有 RPC）
-    if (forceRefresh) {
-      officialQuotaForceToastUntil = Date.now() + 8000;
-      const refreshBtn = document.querySelector('[data-testid="model-selector-header-refresh"]');
-      if (refreshBtn && !refreshBtn.disabled) {
-        refreshBtn.click();
-        await sleep(120);
+    const isVisibleEl = (el) => Boolean(el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0);
+    const findVisibleUsage = () => {
+      const el = document.querySelector('[data-testid="model-selector-view-usage"]');
+      return isVisibleEl(el) ? el : null;
+    };
+    const findVisibleRefresh = () => {
+      const el = document.querySelector('[data-testid="model-selector-header-refresh"]');
+      return isVisibleEl(el) ? el : null;
+    };
+
+    // 若模型菜单尚未展开才点击触发器，避免菜单已开时二次点击误关；短轮询等待渲染就绪（上限 600ms）
+    let usageItem = findVisibleUsage();
+    let refreshBtn = findVisibleRefresh();
+    if (!usageItem && !refreshBtn) {
+      trig.click();
+      for (let i = 0; i < 10; i++) {
+        await sleep(60);
+        usageItem = findVisibleUsage();
+        refreshBtn = findVisibleRefresh();
+        if (usageItem || refreshBtn) break;
       }
     }
-    const usageItem = document.querySelector('[data-testid="model-selector-view-usage"]');
+
+    // 联动 Antigravity 2.41.0+ 模型菜单顶部原生「刷新计划与额度」按钮（纯 UI 点击，零私有 RPC）
+    if (forceRefresh) {
+      officialQuotaForceToastUntil = Date.now() + 9000;
+      refreshBtn = refreshBtn || findVisibleRefresh();
+      if (refreshBtn && !refreshBtn.disabled) {
+        refreshBtn.click();
+        await sleep(160);
+      }
+      usageItem = findVisibleUsage() || usageItem;
+    }
     if (usageItem) {
       usageItem.click();
       vialCardOpen = false;
       renderDock();
-      setTimeout(() => scanOfficialUsagePopover(0), 400);
-      setTimeout(() => scanOfficialUsagePopover(0), 1400);
+      setTimeout(() => scanOfficialUsagePopover(0), 450);
+      setTimeout(() => scanOfficialUsagePopover(0), 1500);
       return true;
     } else {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -10107,7 +10133,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           ? ('检查异常：' + updateState.error)
           : (updateState.hasUpdate
               ? ('发现新版本 v' + updateState.latestVersion + '（点击即可免重启热更新）')
-              : (updateState.checked ? '当前已是最新版本 v4.2.1' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
+              : (updateState.checked ? '当前已是最新版本 v4.2.2' : 'GitHub Releases 定时 SHA256 验签免重启更新')));
     const updateBtnLabel = updateState.busy
       ? '处理中...'
       : (updateState.hasUpdate ? ('立即热更新 v' + updateState.latestVersion) : '检查更新');
@@ -10277,7 +10303,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       paneHtml =
         '<div class="panel-pane">' +
           '<div class="group-card">' +
-            '<div class="group-title"><span>套件热更新</span><span>v4.2.1</span></div>' +
+            '<div class="group-title"><span>套件热更新</span><span>v4.2.2</span></div>' +
             '<div class="row">' +
               '<div>' +
                 '<div class="row-label">自动热更新</div>' +
@@ -10369,7 +10395,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
     panel.innerHTML =
       '<div class="head">' +
-        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.2.1</span></div>' +
+        '<div class="head-title"><span>Antigravity 美化汉化套件</span><span class="kbd">v4.2.2</span></div>' +
         '<button type="button" class="icon-btn" data-action="close" title="收起面板">×</button>' +
       '</div>' +
       '<div class="panel-tabs" role="tablist">' +
@@ -10416,7 +10442,7 @@ export function buildRuntimeScript(initialConfig = {}) {
           panelOpen = true;
         }
         renderDock();
-        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.2.1')));
+        showToast(res.hasUpdate ? ('发现套件新版本 v' + res.latestVersion + '，点击即可免重启热更新') : ('美化汉化套件已是最新版本 v' + (res.currentVersion || '4.2.2')));
       }
     });
   }
@@ -10443,7 +10469,7 @@ export function buildRuntimeScript(initialConfig = {}) {
       const labelTxt = updateState.hasUpdate ? ('热更新美化套件 v' + updateState.latestVersion) : '检查美化套件更新';
       btn.innerHTML =
         '<span>' + labelTxt + '</span>' +
-        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.2.1</span>';
+        '<span style="font-size:11px;opacity:0.65;margin-left:14px;font-family:ui-monospace,Consolas,monospace;">v4.2.2</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -11069,7 +11095,7 @@ export function buildRuntimeScript(initialConfig = {}) {
   }
 
   window.__AGY_THEME_SUITE__ = {
-    version: '4.2.1',
+    version: '4.2.2',
     getState() {
       return Object.assign({}, state, {
         panelOpen,
@@ -11312,7 +11338,7 @@ export function buildRuntimeScript(initialConfig = {}) {
 
   return {
     ok: true,
-    version: '4.2.1',
+    version: '4.2.2',
     theme: state.theme,
     optical: state.optical,
     silkWebGLActive: Boolean(silkEngine && silkEngine.ok),
