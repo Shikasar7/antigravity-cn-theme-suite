@@ -6,6 +6,7 @@ import {
   THEMES,
   THEME_ORDER,
   buildThemeCss,
+  buildNativeWidgetsCss,
   hexToHslChannels,
   hexToRgbChannels,
 } from '../src/themes.mjs';
@@ -2123,4 +2124,423 @@ test('Antigravity 2.41+ 适配：新增汉化词条与正则、官方额度刷�
   assert.match(runtimeSrc, /const findVisibleUsage = \(\) =>/);
   assert.match(runtimeSrc, /if \(!usageItem && !refreshBtn\)/);
   assert.match(runtimeSrc, /for \(let i = 0; i < 10; i\+\+\)/);
+});
+
+test('Antigravity 2.42–2.43.1 适配：原生中文配额校准、Gemini Helium 池归类、原生 /theme 壁纸解耦与主题预设 WCAG 校验', () => {
+  // 1. Gemini Helium / Argon / Orchestrator 模型池归类与官方中文「点数 / 限额」错误识别
+  assert.equal(classifyModelPool('gemini-helium-high'), 'geminiFlash');
+  assert.equal(classifyModelPool('gemini-4-helium-xhigh'), 'geminiFlash');
+  assert.equal(classifyModelPool('gemini-4-hydrogen-tiered-high'), 'geminiFlash');
+  assert.equal(classifyModelPool('gemini-4-carbon-high'), 'geminiPro');
+  assert.equal(classifyModelPool('gemini-4-argon-high'), 'geminiPro');
+  assert.equal(classifyModelPool('gemini-pro-orchestrator'), 'geminiPro');
+  assert.equal(classifyModelPool('claude-opus-5-5'), 'claude');
+
+  assert.equal(isQuotaExhaustedError('您的 AI 点数余额过低，无法继续。'), true);
+  assert.equal(isQuotaExhaustedError('已达到 5 小时限额，请稍后再试。'), true);
+  assert.equal(isQuotaExhaustedError('配额已用完，超出速率限制'), true);
+  assert.equal(isQuotaExhaustedError('您已使用 80% 的每周限额'), false, '80% 预警文案不得误判为配额耗尽');
+  assert.equal(
+    parseQuotaResetDurationMs('您已使用部分 5 小时限额，该限额将在 4 小时 51 分钟后完全刷新。'),
+    ((4 * 3600) + (51 * 60)) * 1000,
+  );
+
+  // 2. 2.42.0 – 2.43.1 新增词条与官方中文残余混合文案翻译
+  const exact243Cases = [
+    ['Refreshing…', '正在刷新…'],
+    ['Language', '语言'],
+    ['System Default', '系统默认设置'],
+    ['Default (Mendel)', '默认引擎 (Mendel)'],
+    ['Manage your plan, model quota, and AI credits.', '管理你的订阅方案、模型配额与 AI 积分。'],
+    ['Configure model selection, orchestrator routing, and API keys.', '配置模型选择、编排器路由与 API 密钥。'],
+    ['API Keys', 'API 密钥'],
+    ['Using your Gemini API key', '当前使用个人 Gemini API 密钥'],
+    ['Manage API Key', '管理 API 密钥'],
+    ['Add to Chat', '添加到对话'],
+    ['Needs review', '待审查'],
+    ['Show tool arguments', '展开工具参数'],
+    ['Hide tool arguments', '收起工具参数'],
+    ['Raw', '源码'],
+    ['Word Wrap', '自动换行'],
+    ['Restricted Mode', '受限模式'],
+    ['Workspace Trust', '工作区信任'],
+    ['Trust Workspace', '信任此工作区'],
+    ['Load external image', '加载外部图片'],
+  ];
+  for (const [en, zh] of exact243Cases) {
+    assert.equal(translateUiString(en), zh, `2.43 词条 "${en}" 应译为 "${zh}"`);
+  }
+  assert.equal(translateUiString('4 turns'), '4 轮对话');
+  assert.equal(translateUiString('Worked for 1h 25m'), '已耗时 1 小时 25 分钟');
+  assert.equal(
+    translateUiString('Updating and releasing Antigravity theme，4 turns'),
+    'Updating and releasing Antigravity theme，4 轮对话',
+  );
+  assert.equal(translateUiString('更新并发布主题，12 turns'), '更新并发布主题，12 轮对话');
+
+  // 3. 原生默认模式效率组件解耦 CSS 校验（零覆盖 :root 主题变量与壁纸）
+  assert.equal(buildThemeCss('native'), '');
+  const nativeWidgetsCss = buildNativeWidgetsCss();
+  assert.match(nativeWidgetsCss, /\.agy-inline-effort/);
+  assert.match(nativeWidgetsCss, /\.agy-inline-telemetry/);
+  assert.match(nativeWidgetsCss, /\.agy-composer-ctx-strip/);
+  assert.match(nativeWidgetsCss, /\.agy-stree-overlay/);
+  assert.match(nativeWidgetsCss, /pre\[data-agy-fold-bound="1"\]/);
+  assert.doesNotMatch(nativeWidgetsCss, /--home-glow:/, '原生组件样式不得覆盖官方 /theme 壁纸与辉光变量');
+
+  // 4. 在最小化 DOM 沙盒中实测运行时的 parseOfficialQuotaText（覆盖三种真实 2.43.1 DOM 文本格式）
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+  assert.match(runtimeSrc, /\[data-testid="model-quota-panel"\]/);
+  assert.match(runtimeSrc, /\[data-testid="models-quota-section"\]/);
+  assert.match(runtimeSrc, /hasOwnStatusRegion/);
+  assert.match(runtimeSrc, /justTriggeredRefresh/);
+  assert.match(runtimeSrc, /backfilledBase/);
+  assert.match(runtimeSrc, /正在刷新/);
+  assert.match(runtimeSrc, /app-logo-menu-suite-update/);
+  assert.match(runtimeSrc, /worked-for/);
+  assert.match(runtimeSrc, /model-selector-effort-group/);
+  assert.match(runtimeSrc, /info\.isOrchestrator/);
+  assert.match(runtimeSrc, /nativeThemeObserver/);
+
+  // 提取运行时内的 parseDurationTextToMs / parseQuotaSectionBlock / parseOfficialQuotaText 实测行为
+  const fnStart = runtimeSrc.indexOf('function parseDurationTextToMs(');
+  const fnEnd = runtimeSrc.indexOf('function scanOfficialUsagePopover(', fnStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart, '应能定位配额解析函数体');
+  const parserFactory = new Function(`${runtimeSrc.slice(fnStart, fnEnd)}\nreturn { parseDurationTextToMs, parseOfficialQuotaText };`);
+  const { parseDurationTextToMs: parseDur, parseOfficialQuotaText: parseQuota } = parserFactory();
+
+  assert.equal(parseDur('45 秒'), 45000);
+  assert.equal(parseDur('2m 30s'), 150000);
+
+  // 格式 A：2.43.1 模型菜单「查看用量」（langZh=true）
+  const fmtA = parseQuota('用量Gemini 模型额度每周额度剩余 97%重置倒计时：6 天 23 小时5 小时额度剩余 89%重置倒计时：4 小时 55 分钟Claude 与 GPT 模型额度每周额度剩余 100%5 小时额度剩余 100%');
+  assert.ok(fmtA && fmtA.gemini && fmtA.claude);
+  assert.equal(fmtA.gemini.weekly.pct, 97);
+  assert.equal(fmtA.gemini.fiveH.pct, 89);
+  assert.equal(fmtA.gemini.fiveH.resetMs, ((4 * 3600) + (55 * 60)) * 1000);
+  assert.equal(fmtA.claude.fiveH.pct, 100);
+
+  // 格式 B：2.43.1 模型菜单「查看用量」（langZh=false，官方原生中英混排）
+  const fmtB = parseQuota('用量正在刷新…Gemini ModelsWeekly limit剩余 95%Resets in 6d 23h5h limit剩余 80%Resets in 4h 49mClaude and GPT modelsWeekly limit剩余 100%5h limit剩余 100%');
+  assert.ok(fmtB && fmtB.gemini && fmtB.claude);
+  assert.equal(fmtB.gemini.weekly.pct, 95);
+  assert.equal(fmtB.gemini.fiveH.pct, 80);
+  assert.equal(fmtB.gemini.fiveH.resetMs, ((4 * 3600) + (49 * 60)) * 1000);
+  assert.equal(fmtB.claude.weekly.pct, 100);
+
+  // 格式 C：2.43.1 新拆分的「设置 > 用量」页面（官方原生中文完整句式）
+  const fmtC = parseQuota('方案您的方案：Google AI ProGemini 模型每周剩余限额您已使用部分每周限额，该限额将在 6 天 23 小时后完全刷新。95%5 小时剩余限额您已使用部分 5 小时限额，该限额将在 4 小时 51 分钟后完全刷新。80%Claude 和 GPT 模型每周剩余限额100%5 小时剩余限额100%');
+  assert.ok(fmtC && fmtC.gemini && fmtC.claude);
+  assert.equal(fmtC.gemini.weekly.pct, 95);
+  assert.equal(fmtC.gemini.weekly.resetMs, ((6 * 86400) + (23 * 3600)) * 1000);
+  assert.equal(fmtC.gemini.fiveH.pct, 80);
+  assert.equal(fmtC.gemini.fiveH.resetMs, ((4 * 3600) + (51 * 60)) * 1000);
+  assert.equal(fmtC.claude.fiveH.pct, 100);
+
+  // 5. 仓库 plugin/zh-cn-experience 内置 2.43.0 官方规范 /theme 预设与壁纸资产完整性及 WCAG AA 对比度校验
+  const pluginDir = path.resolve(__testDir, '..', '..', 'plugin', 'zh-cn-experience');
+  const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
+  const allowedPluginKeys = new Set(['name', 'description', 'logo', 'suggestedPrompts', 'displayName', 'version', 'author', 'homepage', 'repository', 'disabled']);
+  for (const k of Object.keys(manifest)) {
+    assert.ok(allowedPluginKeys.has(k), `plugin.json 不应包含未知顶层字段: ${k}`);
+  }
+
+  const themesDir = path.join(pluginDir, 'themes');
+  const themeFiles = fs.readdirSync(themesDir).filter((f) => f.endsWith('.json')).sort();
+  assert.ok(themeFiles.length >= 4, '应至少内置 4 套官方规范原生主题预设');
+
+  const reservedLabels = new Set([
+    'Default', 'Catppuccin', 'Everforest', 'Gruvbox Material',
+    'Default Light', 'Legacy Light', 'One Light', 'Solarized Light',
+    'Default Dark', 'Legacy Dark', 'Dracula', 'Monokai', 'Nord', 'One Dark Pro', 'Solarized Dark', 'Tokyo Night', 'Vesper',
+  ]);
+  const relLum = (hex) => {
+    const h = hex.replace('#', '');
+    const rgb = [0, 2, 4].map((i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  };
+  const contrast = (a, b) => {
+    const l1 = relLum(a);
+    const l2 = relLum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+
+  const seenIds = new Set();
+  for (const tf of themeFiles) {
+    const full = path.join(themesDir, tf);
+    const raw = fs.readFileSync(full, 'utf8');
+    assert.ok(Buffer.byteLength(raw, 'utf8') <= 64 * 1024, `${tf} 必须 <= 64 KiB`);
+    const t = JSON.parse(raw);
+    assert.ok(t.id && !seenIds.has(t.id), `${tf} id 必须唯一`);
+    seenIds.add(t.id);
+    assert.ok(t.label && !reservedLabels.has(t.label), `${tf} label 不得占用官方保留名称`);
+    assert.ok(t.mode === 'light' || t.mode === 'dark');
+
+    // 核心 seeds 必须为不透明 6 位 #rrggbb（官方规范会丢弃 #rrggbbaa 核心种子）
+    for (const coreKey of ['background', 'foreground', 'primary', 'primaryForeground', 'codeForeground']) {
+      assert.match(t.seeds[coreKey], /^#[0-9a-fA-F]{6}$/, `${tf} seeds.${coreKey} 必须为不透明 #rrggbb`);
+    }
+    // WCAG AA 对比度阈值（正文与主按钮 >= 4.5:1，代码/状态色/注释 >= 3.0:1）
+    assert.ok(contrast(t.seeds.foreground, t.seeds.background) >= 4.5, `${tf} foreground/background 对比度需 >= 4.5`);
+    assert.ok(contrast(t.seeds.foreground, t.seeds.card) >= 4.5, `${tf} foreground/card 对比度需 >= 4.5`);
+    assert.ok(contrast(t.seeds.primaryForeground, t.seeds.primary) >= 4.5, `${tf} primaryForeground/primary 对比度需 >= 4.5`);
+    for (const accentKey of ['codeForeground', 'link', 'success', 'warning', 'error']) {
+      assert.ok(contrast(t.seeds[accentKey], t.seeds.background) >= 3.0, `${tf} ${accentKey}/background 对比度需 >= 3.0`);
+      assert.ok(contrast(t.seeds[accentKey], t.seeds.card) >= 3.0, `${tf} ${accentKey}/card 对比度需 >= 3.0`);
+    }
+    if (t.syntax && t.syntax.comment) {
+      assert.ok(contrast(t.syntax.comment, t.seeds.background) >= 3.0, `${tf} syntax.comment/background 对比度需 >= 3.0`);
+    }
+
+    if (t.wallpapers) {
+      for (const surface of Object.keys(t.wallpapers)) {
+        assert.ok(['home', 'chat', 'chatColumn'].includes(surface), `${tf} 未知壁纸表面 ${surface}`);
+        const wp = t.wallpapers[surface];
+        assert.ok(wp.src && !path.isAbsolute(wp.src) && !/^https?:/i.test(wp.src));
+        const wpPath = path.join(pluginDir, wp.src);
+        assert.ok(fs.existsSync(wpPath), `${tf} 壁纸文件不存在: ${wp.src}`);
+        const svgRaw = fs.readFileSync(wpPath, 'utf8');
+        assert.ok(Buffer.byteLength(svgRaw, 'utf8') <= 512 * 1024, `${wp.src} 必须 <= 512 KiB`);
+        assert.match(svgRaw.trim(), /^<svg\s+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+        const svgWithoutNs = svgRaw.replace(/xmlns(?::\w+)?="http:\/\/www\.w3\.org\/[^"]+"/g, '');
+        assert.doesNotMatch(svgWithoutNs, /<!DOCTYPE|<script|https?:\/\//i, `${wp.src} 不得含 DTD、脚本或外部子资源`);
+      }
+    }
+  }
+});
+
+test('F9 自动续跑 Lexical 2.43+ 发送修复：防续跑提示词误判草稿 12s 死循环、立即继续强制发送与配额锁定清理', async () => {
+  const runtimeSrc = buildRuntimeScript({ defaultTheme: 'midnight' });
+  assert.doesNotThrow(() => new Function(runtimeSrc));
+
+  // 提取真实运行时中的 Lexical 读写与 submitComposerPrompt 函数进行行为级沙盒实测
+  const startA = runtimeSrc.indexOf('function getLexicalEditor(');
+  const endA = runtimeSrc.indexOf('async function resolvePromptTemplateVars(', startA);
+  const startB = runtimeSrc.indexOf('let lastAutoResumeInsertedPrompt = ');
+  const endB = runtimeSrc.indexOf('function notifyAutoResumeEvent(', startB);
+  assert.ok(startA > 0 && endA > startA && startB > 0 && endB > startB, '应能提取 Lexical 与 submitComposerPrompt 实现');
+
+  // 构造高拟真 Antigravity 2.43.1 Lexical + [data-testid="send-button"] 沙盒
+  const createSandbox = ({ initialLexText = '', initialDomText = '', quotaLocked = false, unlockOnRefresh = false } = {}) => {
+    let lexText = initialLexText;
+    let running = false;
+    let locked = quotaLocked;
+    let sendClicks = 0;
+    let refreshClicks = 0;
+
+    const cmdSelectAll = { type: 'SELECT_ALL_COMMAND' };
+    const cmdInsert = { type: 'CONTROLLED_TEXT_INSERTION_COMMAND' };
+    const cmdRemove = { type: 'REMOVE_TEXT_COMMAND' };
+    const commands = new Map([
+      [cmdSelectAll, new Set()],
+      [cmdInsert, new Set()],
+      [cmdRemove, new Set()],
+    ]);
+
+    const sendBtn = {
+      disabled: locked || lexText.trim().length === 0,
+      hasAttribute: () => false,
+      closest: () => null,
+      getAttribute(k) {
+        if (k === 'data-testid') return 'send-button';
+        if (k === 'data-tooltip-id') return 'input-send-button-send-tooltip';
+        return null;
+      },
+      click() {
+        if (this.disabled) return;
+        sendClicks += 1;
+        lexText = '';
+        ed.textContent = '';
+        running = true;
+        syncSendBtn();
+      },
+      dispatchEvent() {},
+    };
+
+    const syncSendBtn = () => {
+      sendBtn.disabled = locked || lexText.trim().length === 0;
+    };
+
+    const ed = {
+      tagName: 'DIV',
+      textContent: initialDomText || initialLexText,
+      getClientRects: () => [{ width: 600, height: 40 }],
+      focus() {},
+      dispatchEvent() {},
+      closest(sel) {
+        if (sel === '.surface-composer-card') return card;
+        return null;
+      },
+      __lexicalEditor: {
+        _commands: commands,
+        focus(cb) { if (typeof cb === 'function') cb(); },
+        getEditorState() {
+          return {
+            toJSON: () => ({
+              root: {
+                type: 'root',
+                children: lexText
+                  ? [{ type: 'paragraph', children: [{ type: 'text', text: lexText }] }]
+                  : [{ type: 'paragraph', children: [] }],
+              },
+            }),
+          };
+        },
+        dispatchCommand(cmd, payload) {
+          if (cmd === cmdSelectAll) return true;
+          if (cmd === cmdInsert && typeof payload === 'string') {
+            lexText = payload;
+            ed.textContent = payload;
+            syncSendBtn();
+            return true;
+          }
+          if (cmd === cmdRemove) {
+            lexText = '';
+            ed.textContent = '';
+            syncSendBtn();
+            return true;
+          }
+          return false;
+        },
+      },
+    };
+
+    const card = {
+      querySelector(sel) {
+        if (sel.includes('send-button-pending')) return null;
+        return null;
+      },
+      querySelectorAll(sel) {
+        if (sel.includes('button')) return [sendBtn];
+        return [];
+      },
+    };
+
+    const refreshBtn = {
+      disabled: false,
+      closest: () => null,
+      getClientRects: () => [{ width: 24, height: 24 }],
+      getBoundingClientRect: () => ({ width: 24, height: 24 }),
+      click() {
+        refreshClicks += 1;
+        if (unlockOnRefresh) {
+          locked = false;
+          syncSendBtn();
+        }
+      },
+    };
+
+    const trigBtn = {
+      click() {},
+    };
+
+    const fakeDoc = {
+      documentElement: { classList: { add() {}, remove() {} } },
+      body: { dispatchEvent() {} },
+      getElementById(id) {
+        if (id === 'input-send-button-send-tooltip' && locked) {
+          return { textContent: '已达到 5 小时限额，请稍后再试。' };
+        }
+        return null;
+      },
+      querySelector(sel) {
+        if (sel === '[data-testid="model-selector-trigger"]') return trigBtn;
+        if (sel === '[data-testid="model-selector-header-refresh"]') return refreshBtn;
+        if (sel === '[data-testid="model-selector-panel"]') return null;
+        if (sel === '.surface-composer-card') return card;
+        return null;
+      },
+      querySelectorAll() {
+        return [];
+      },
+    };
+
+    const factory = new Function(
+      'deps',
+      `
+      const HOST_ID = 'agy-theme-suite-host';
+      const PAYLOAD = { defaults: { quotaResumePrompt: '继续执行刚才因额度不足中断的任务' } };
+      const state = { quotaResumePrompt: '继续执行刚才因额度不足中断的任务' };
+      let officialQuotaForceRefreshAt = 0;
+      let effortInternalEscape = false;
+      const document = deps.document;
+      const getComputedStyle = () => ({ display: 'flex', visibility: 'visible' });
+      const getActiveChatPane = () => null;
+      const getComposerInputEl = () => deps.ed;
+      const isAgentRunningNow = () => deps.isRunning();
+      const isQuotaErrorText = (s) => /限额|credits|quota/i.test(String(s || ''));
+      ${runtimeSrc.slice(startA, endA)}
+      ${runtimeSrc.slice(startB, endB)}
+      return { submitComposerPrompt, readComposerDraftText };
+      `,
+    );
+
+    const api = factory({
+      document: fakeDoc,
+      ed,
+      isRunning: () => running,
+    });
+
+    return {
+      api,
+      getLexText: () => lexText,
+      getDomText: () => ed.textContent,
+      isRunning: () => running,
+      getSendClicks: () => sendClicks,
+      getRefreshClicks: () => refreshClicks,
+    };
+  };
+
+  // 场景 1：空白 Lexical 输入框 -> 通过 CONTROLLED_TEXT_INSERTION_COMMAND 写入并点击 send-button 成功发送
+  const s1 = createSandbox();
+  const r1 = await s1.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: false });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.method, 'composer-btn');
+  assert.equal(s1.getSendClicks(), 1);
+  assert.equal(s1.isRunning(), true);
+  assert.equal(s1.getLexText(), '');
+
+  // 场景 2（用户实测复现场景）：输入框已残留「继续执行刚才因额度不足中断的任务」，点击「立即继续」或定时触发均绝不误判为草稿进入 12s 倒计时！
+  const s2 = createSandbox({ initialLexText: '继续执行刚才因额度不足中断的任务' });
+  const r2 = await s2.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: true });
+  assert.equal(r2.ok, true, '残留续跑提示词时点击立即继续必须直接发送，不得进入 12s 草稿倒计时');
+  assert.equal(Boolean(r2.deferred), false);
+  assert.equal(s2.getSendClicks(), 1);
+  assert.equal(s2.getLexText(), '');
+
+  const s2Auto = createSandbox({ initialLexText: '继续执行刚才因额度不足中断的任务' });
+  const r2Auto = await s2Auto.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: false });
+  assert.equal(r2Auto.ok, true, '残留续跑提示词时自动定时重试也必须直接发送，不得卡在草稿提示');
+  assert.equal(s2Auto.getSendClicks(), 1);
+
+  // 场景 3：输入框有用户自己写的其它草稿 -> 自动定时安全延后；但用户主动点「立即继续」则直接发送用户当前文本
+  const s3Auto = createSandbox({ initialLexText: '顺便帮我查一下另一个接口' });
+  const r3Auto = await s3Auto.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: false });
+  assert.equal(r3Auto.ok, false);
+  assert.equal(r3Auto.deferred, true);
+  assert.equal(s3Auto.getLexText(), '顺便帮我查一下另一个接口', '后台定时不得覆盖或误发用户草稿');
+
+  const s3Manual = createSandbox({ initialLexText: '继续执行刚才因额度不足中断的任务，顺便跑测试' });
+  const r3Manual = await s3Manual.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: true });
+  assert.equal(r3Manual.ok, true, '手动点立即继续应立即提交输入框内修改后的文本');
+  assert.equal(s3Manual.getSendClicks(), 1);
+
+  // 场景 4：长时间挂机后前端 hasQuotaOrCredits 缓存未刷新导致 send-button 禁用 -> 自动触发静默配额刷新解锁并发送
+  const s4 = createSandbox({ quotaLocked: true, unlockOnRefresh: true });
+  const r4 = await s4.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: false });
+  assert.equal(r4.ok, true);
+  assert.equal(s4.getRefreshClicks(), 1, '发现 send-button 禁用时应自动触发原生配额刷新');
+  assert.equal(s4.getSendClicks(), 1);
+
+  // 场景 5：服务端额度确实尚未恢复（刷新后 send-button 仍禁用）-> 绝不伪造 ok:true，且自动清空我们写入的续跑词避免污染输入框！
+  const s5 = createSandbox({ quotaLocked: true, unlockOnRefresh: false });
+  const r5 = await s5.api.submitComposerPrompt('继续执行刚才因额度不足中断的任务', { manualTrigger: true });
+  assert.equal(r5.ok, false);
+  assert.equal(r5.quotaStillBlocked, true);
+  assert.equal(s5.getSendClicks(), 0);
+  assert.equal(s5.getLexText(), '', '配额仍锁定时必须清空自动填入的续跑提示词，避免遗留在输入框内');
 });

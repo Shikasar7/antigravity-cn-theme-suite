@@ -1,0 +1,41 @@
+{
+  "id": "agy-cn-crimson-ink",
+  "label": "绯墨撞色 · 潮酷手记",
+  "mode": "light",
+  "seeds": {
+    "background": "#EBEAE4",
+    "foreground": "#111113",
+    "primary": "#C80010",
+    "primaryForeground": "#FFFFFF",
+    "codeForeground": "#9E000C",
+    "sidebar": "#E2E0D8",
+    "card": "#F8F7F3",
+    "homeGlow": "#E600121E",
+    "border": "#1111132B",
+    "cardBorder": "#11111336",
+    "link": "#144E8C",
+    "success": "#186A3B",
+    "warning": "#9C5700",
+    "error": "#C80010"
+  },
+  "syntax": {
+    "comment": "#60646C",
+    "keyword": "#C80010",
+    "string": "#186A3B",
+    "function": "#111113",
+    "number": "#9C5700",
+    "className": "#144E8C"
+  },
+  "wallpapers": {
+    "home": {
+      "src": "assets/wallpaper-crimson-paper.svg",
+      "rendering": "auto",
+      "opacity": 0.92
+    },
+    "chat": {
+      "src": "assets/wallpaper-crimson-paper.svg",
+      "rendering": "auto",
+      "opacity": 0.68
+    }
+  }
+}

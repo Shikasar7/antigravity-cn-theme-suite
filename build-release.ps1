@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Version = '4.2.2',
+  [string]$Version = '4.3.0',
   [string]$Repo = 'Shikasar7/antigravity-cn-theme-suite'
 )
 
@@ -162,7 +162,7 @@ $manifestObj = [ordered]@{
   sha256      = $hash
   sizeBytes   = $zipSizeBytes
   publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  notes       = 'Antigravity 美化汉化套件 v4.2.2：适配 Antigravity 2.41.3——加固「刷新对齐」状态判断与菜单渲染短轮询（已展开时直接复用不误关，繁忙时段降低误报）；补齐 40+ 条全局/工具权限、账号隐私、节日细节、自定义预算、图片预览批注、添加上下文、Overview/侧边栏/插件自定义菜单及底部动态状态提示汉化，并新增文件树、路径面包屑与项目名称防误翻保护。'
+  notes       = 'Antigravity 美化汉化套件 v4.3.0：全面适配 Antigravity 2.42.0 – 2.43.1（原生 zh-CN 用量校准、设置 > 用量双入口同步、Gemini Helium 池归类、左上角新应用图标菜单与 Orchestrator 推理档位保护）；修复额度耗尽自动续跑在 Lexical 2.43+ 下的发送锁定与「立即继续」误判草稿 12 秒倒计时问题；原生模式（Alt+0）解耦保留全套效率组件，并在 zh-cn-experience 插件内置 4 套官方 /theme 原生主题与水墨壁纸预设。'
 }
 [System.IO.File]::WriteAllText($ManifestPath, ($manifestObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 

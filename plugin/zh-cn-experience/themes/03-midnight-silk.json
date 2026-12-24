@@ -1,0 +1,29 @@
+{
+  "id": "agy-cn-midnight-silk",
+  "label": "黑银丝绸 · 极夜暗调",
+  "mode": "dark",
+  "seeds": {
+    "background": "#090A0D",
+    "foreground": "#F2F4F8",
+    "primary": "#2563EB",
+    "primaryForeground": "#FFFFFF",
+    "codeForeground": "#93C5FD",
+    "sidebar": "#0F1116",
+    "card": "#14171F",
+    "homeGlow": "#3B82F61F",
+    "border": "#FFFFFF14",
+    "cardBorder": "#FFFFFF1C",
+    "link": "#60A5FA",
+    "success": "#34D399",
+    "warning": "#FBBF24",
+    "error": "#F87171"
+  },
+  "syntax": {
+    "comment": "#7A8294",
+    "keyword": "#93C5FD",
+    "string": "#6EE7B7",
+    "function": "#C4B5FD",
+    "number": "#FCD34D",
+    "className": "#7DD3FC"
+  }
+}

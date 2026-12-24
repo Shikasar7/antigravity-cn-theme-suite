@@ -93,7 +93,8 @@ v4.0.0 在保留零外部依赖与非侵入式架构的前提下，将套件从�
 ### 4. Git 改动审查与安全快照（`Alt + Shift + G`）、会话脱敏导出（`/export`）与后台智能提醒
 - **Git 改动审查抽屉**：源码文件优先排序，内置清晰**双栏行号 Diff** 与横向滚动查看，并支持在不干扰主工作区的前提下创建 / 恢复本地**安全快照（Stash）**。
 - **会话安全脱敏导出**：支持「精简问答 / 完整审计 / 新会话交接摘要」三种 Markdown 导出形态，默认开启隐私脱敏（自动替换本机用户目录、工作区路径及常见 Token 凭证），纯本地解析、零额外模型调用。
-- **前台零打扰智能提醒**：后台长任务完成或需要审批时，支持柔和提示音、Win32 任务栏图标闪烁与桌面气泡通知，切回前台自动静默。
+- **前台零打扰智能提醒 & 额度耗尽自动续跑**：后台长任务完成或需要审批时提供柔和提示音、Win32 任务栏闪烁与桌面通知；检测到 429 / 5h 限额用尽停机后，在会话内展示类 Claude Code 倒计时自动续跑提示卡（支持多会话排队、一键立即继续或取消，兼容 2.43+ Lexical 输入框命令级自动续发）。
+- **原生 `/theme` 壁纸预设协同**：`zh-cn-experience` 插件同步内置 4 套符合 Antigravity 2.43+ 官方规范的 `/theme` 原生主题与 SVG 宣纸水墨壁纸；按 `Alt + 0` 切回原生外观即可在享受官方首页/聊天壁纸的同时完整保留套件 HUD、推理强度滑块与会话树。
 
 ---
 
@@ -128,7 +129,7 @@ v4.0.0 在保留零外部依赖与非侵入式架构的前提下，将套件从�
 | `Alt + Shift + T` | 打开 / 收起美化汉化与效率增强控制面板 |
 | `Alt + Shift + Q` | 展开 / 收起上下文四维透视、5h / 7d 配额池与冒险日志 |
 | `Alt + Shift + G` | 打开 / 收起 Git 改动审查（双栏行号 Diff）与安全快照抽屉 |
-| `Alt + 1` ~ `Alt + 8` | 八套视觉主题秒切（`Alt + 0` 恢复原生） |
+| `Alt + 1` ~ `Alt + 8` | 八套视觉主题秒切（`Alt + 0` 原生样式，兼容 2.43+ `/theme` 壁纸并保留全套效率 HUD） |
 | `Alt + Shift + H` 或点 `×` | 真隐藏到后台 / 0ms 秒开免重载（`Shift + ×` 原生关闭） |
 | `Alt + Shift + E` | 打开 / 收起可拖动推理强度滑条 |
 | `Alt + Shift + L` | 中英文界面 0ms 热切换 |
@@ -161,7 +162,7 @@ flowchart LR
 ├── docs/images/              # README 展示配图（不打入发行 ZIP）
 ├── build-release.ps1         # 一键构建可分发 ZIP + SHA256SUMS.txt + manifest.json
 ├── installer/                # Windows 交互式一键安装 / 卸载脚本
-├── plugin/zh-cn-experience/  # 官方规范中文体验插件（规则 + 技能）
+├── plugin/zh-cn-experience/  # 官方规范中文体验插件（规则 + 技能 + 4 套原生 /theme 壁纸预设）
 └── theme-suite/              # 核心零依赖 Node.js 守护进程、八套主题与自动化测试
     ├── src/
     │   ├── themes.mjs             # 八套精雕主题、四套字体预设与核心布局 CSS
@@ -177,7 +178,7 @@ flowchart LR
     │   ├── native-bridge.mjs      # 零端口 CDP 原生文件/遥测/Git/检索/导出/更新桥接
     │   ├── updater.mjs            # GitHub Releases SHA256 验签热更新与快捷方式自愈
     │   └── cli.mjs                # watch / apply / update / switch / restore CLI
-    └── tests/suite.test.mjs       # 自动化单元测试套件（18 项全量回归校验）
+    └── tests/suite.test.mjs       # 自动化单元测试套件（27 项全量回归校验）
 ```
 
 ```powershell

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <filter id="xuanPaper" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.028"/></feComponentTransfer>
+    </filter>
+    <filter id="inkSoft" x="-18%" y="-18%" width="136%" height="136%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <filter id="inkCalli" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="0.45"/>
+    </filter>
+    <filter id="inkMist" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <linearGradient id="xuanBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F4F3EE"/>
+      <stop offset="52%" stop-color="#F1F0EA"/>
+      <stop offset="100%" stop-color="#EAE8E1"/>
+    </linearGradient>
+    <linearGradient id="mistGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#1E2226" stop-opacity="0.095"/>
+      <stop offset="46%" stop-color="#2B2F33" stop-opacity="0.036"/>
+      <stop offset="100%" stop-color="#2B2F33" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="inkWashSpot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#23262A" stop-opacity="0.072"/>
+      <stop offset="65%" stop-color="#23262A" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#23262A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="960" fill="url(#xuanBase)"/>
+  <rect width="1600" height="960" filter="url(#xuanPaper)"/>
+  <path d="M0,960 L0,785 C190,732 330,824 535,772 C750,718 910,816 1145,760 C1340,712 1480,765 1600,726 L1600,960 Z" fill="url(#mistGrad)" filter="url(#inkMist)"/>
+  <ellipse cx="1430" cy="240" rx="235" ry="145" fill="url(#inkWashSpot)"/>
+  <ellipse cx="290" cy="810" rx="220" ry="125" fill="url(#inkWashSpot)"/>
+  <g fill="#1A1C1E" font-family="'STXingkai','Xingkai SC','FZShuTi','STKaiti','KaiTi','Kaiti SC','Noto Serif SC',serif" text-anchor="middle" filter="url(#inkCalli)">
+    <text x="1292" y="168" font-size="42" opacity="0.115"><tspan x="1292" dy="0">金</tspan><tspan x="1292" dy="50">风</tspan><tspan x="1292" dy="50">玉</tspan><tspan x="1292" dy="50">露</tspan></text>
+    <text x="1222" y="218" font-size="33" opacity="0.082"><tspan x="1222" dy="0">清</tspan><tspan x="1222" dy="42">风</tspan><tspan x="1222" dy="42">摇</tspan><tspan x="1222" dy="42">翠</tspan><tspan x="1222" dy="42">竹</tspan></text>
+    <text x="1364" y="542" font-size="40" opacity="0.11"><tspan x="1364" dy="0">雨</tspan><tspan x="1364" dy="49">打</tspan><tspan x="1364" dy="49">浮</tspan><tspan x="1364" dy="49">萍</tspan></text>
+    <text x="1306" y="586" font-size="28" opacity="0.075"><tspan x="1306" dy="0">竹</tspan><tspan x="1306" dy="36">影</tspan><tspan x="1306" dy="36">扫</tspan><tspan x="1306" dy="36">阶</tspan><tspan x="1306" dy="36">尘</tspan><tspan x="1306" dy="36">不</tspan><tspan x="1306" dy="36">动</tspan></text>
+    <text x="356" y="178" font-size="38" opacity="0.078"><tspan x="356" dy="0">我</tspan><tspan x="356" dy="48">自</tspan><tspan x="356" dy="48">飘</tspan><tspan x="356" dy="48">零</tspan></text>
+    <text x="298" y="232" font-size="27" opacity="0.056"><tspan x="298" dy="0">墨</tspan><tspan x="298" dy="36">韵</tspan><tspan x="298" dy="36">生</tspan><tspan x="298" dy="36">香</tspan></text>
+  </g>
+  <g transform="translate(1355, 720)" opacity="0.54">
+    <rect x="0" y="0" width="18" height="36" rx="2.5" fill="none" stroke="#B82924" stroke-width="1.5"/>
+    <path d="M5,6.5 H13 M9,6.5 V15 M5,10.8 H13 M5,15 H13 M5,20.5 H13 M6,20.5 V30 M12,20.5 V30 M5,25.2 H13 M5,30 H13" stroke="#B82924" stroke-width="1.15" fill="none" stroke-linecap="square"/>
+  </g>
+  <g transform="translate(316, 146)" opacity="0.34">
+    <rect x="0" y="0" width="13" height="24" rx="2" fill="none" stroke="#B82924" stroke-width="1.2"/>
+    <path d="M3.5,5.5 H9.5 M6.5,5.5 V18.5 M3.5,12 H9.5 M3.5,18.5 H9.5" stroke="#B82924" stroke-width="1" fill="none"/>
+  </g>
+  <g fill="#1F2327" opacity="0.115" filter="url(#inkSoft)">
+    <path d="M1612,412 Q1458,334 1318,242" stroke="#1F2327" stroke-width="3.6" fill="none"/>
+    <path d="M1458,334 C1408,308 1364,296 1310,302 C1358,320 1408,332 1458,334 Z"/>
+    <path d="M1468,330 C1434,284 1408,248 1380,210 C1406,256 1430,296 1468,330 Z"/>
+    <path d="M1386,288 C1334,286 1288,294 1242,320 C1292,312 1340,304 1386,288 Z"/>
+    <path d="M1508,362 C1544,316 1568,274 1588,228 C1556,278 1534,318 1508,362 Z"/>
+    <path d="M220,968 Q302,832 394,708" stroke="#1F2327" stroke-width="3.2" fill="none"/>
+    <path d="M306,828 C258,798 220,782 174,782 C220,806 262,820 306,828 Z"/>
+    <path d="M342,786 C378,744 416,716 462,694 C416,730 378,760 342,786 Z"/>
+  </g>
+  <g>
+    <path d="M1610,456 Q1474,370 1336,304" stroke="#181A1C" stroke-width="3.6" stroke-opacity="0.38" fill="none" stroke-linecap="round"/>
+    <path d="M1516,396 Q1458,328 1410,256" stroke="#181A1C" stroke-width="2.4" stroke-opacity="0.32" fill="none" stroke-linecap="round"/>
+    <path d="M1444,356 Q1382,350 1308,368" stroke="#181A1C" stroke-width="1.8" stroke-opacity="0.26" fill="none" stroke-linecap="round"/>
+    <g fill="#17191B" fill-opacity="0.42">
+      <path d="M1414,264 C1356,246 1304,244 1252,266 C1308,266 1362,272 1414,264 Z"/>
+      <path d="M1422,262 C1384,216 1356,178 1330,136 C1358,186 1384,226 1422,262 Z"/>
+      <path d="M1428,268 C1422,216 1428,174 1450,130 C1436,180 1432,226 1428,268 Z"/>
+      <path d="M1486,374 C1430,372 1380,388 1330,420 C1384,400 1436,386 1486,374 Z"/>
+      <path d="M1498,382 C1464,424 1442,466 1426,518 C1454,470 1476,426 1498,382 Z"/>
+      <path d="M1548,414 C1516,364 1500,318 1496,268 C1516,320 1532,368 1548,414 Z"/>
+    </g>
+    <g fill="#262A2E" fill-opacity="0.23">
+      <path d="M1344,312 C1292,298 1246,302 1200,326 C1248,320 1296,318 1344,312 Z"/>
+      <path d="M1352,310 C1324,266 1306,232 1292,192 C1314,236 1332,274 1352,310 Z"/>
+      <path d="M1566,426 C1530,470 1506,514 1488,568 C1518,520 1542,474 1566,426 Z"/>
+      <path d="M1588,354 C1542,324 1502,308 1456,304 C1502,324 1544,342 1588,354 Z"/>
+      <path d="M1474,368 C1440,398 1410,428 1382,468 C1416,432 1446,400 1474,368 Z"/>
+    </g>
+    <circle cx="1302" cy="236" r="2.6" fill="#181A1C" fill-opacity="0.30"/>
+    <circle cx="1388" cy="432" r="2.0" fill="#181A1C" fill-opacity="0.24"/>
+    <circle cx="1474" cy="226" r="1.7" fill="#181A1C" fill-opacity="0.26"/>
+    <circle cx="1272" cy="292" r="1.4" fill="#181A1C" fill-opacity="0.22"/>
+  </g>
+  <g transform="translate(1148, 204) rotate(-8)" opacity="0.62">
+    <path d="M-28,6 C-12,-2 6,-6 25,-2 C10,4 -6,8 -28,6 Z" fill="#181A1C"/>
+    <path d="M-4,-2 C-17,-15 -32,-24 -46,-28 C-30,-15 -17,-4 -6,2 Z" fill="#181A1C" opacity="0.88"/>
+    <path d="M2,-4 C9,-17 17,-25 25,-31 C19,-18 13,-8 6,-2 Z" fill="#2A2E32" opacity="0.70"/>
+    <path d="M23,-2 L32,-4 L24,1 Z" fill="#181A1C"/>
+    <ellipse cx="14.5" cy="-2.2" rx="5.5" ry="2.3" fill="#B82924" opacity="0.95"/>
+  </g>
+  <g transform="translate(1414, 622) rotate(-14)" opacity="0.58">
+    <path d="M-19,6 C-6,0 8,-4 21,-1 C8,5 -4,8 -19,6 Z" fill="#181A1C"/>
+    <path d="M-2,-1 C-13,-15 -22,-25 -32,-32 C-19,-17 -11,-6 -4,2 Z" fill="#181A1C" opacity="0.90"/>
+    <path d="M2,-2 C8,-14 15,-21 21,-25 C17,-15 11,-6 6,-1 Z" fill="#2A2E32" opacity="0.68"/>
+    <path d="M19,-1 L26,-3 L20,1 Z" fill="#181A1C"/>
+    <ellipse cx="12.5" cy="-1.2" rx="4.8" ry="2.2" fill="#B82924" opacity="0.95"/>
+  </g>
+  <g opacity="0.88">
+    <path d="M262,968 Q334,872 422,798" stroke="#181A1C" stroke-width="2.8" stroke-opacity="0.28" fill="none" stroke-linecap="round"/>
+    <g fill="#181A1C" fill-opacity="0.26">
+      <path d="M350,860 C298,846 256,850 214,874 C260,868 306,866 350,860 Z"/>
+      <path d="M362,852 C340,808 328,774 322,734 C342,778 354,814 362,852 Z"/>
+      <path d="M398,818 C436,784 476,766 522,756 C478,780 438,800 398,818 Z"/>
+      <path d="M390,826 C432,834 468,852 504,882 C464,860 426,844 390,826 Z"/>
+    </g>
+  </g>
+</svg>

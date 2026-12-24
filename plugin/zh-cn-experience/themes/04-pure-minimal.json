@@ -1,0 +1,29 @@
+{
+  "id": "agy-cn-pure-minimal",
+  "label": "极简纯白 · 现代留白",
+  "mode": "light",
+  "seeds": {
+    "background": "#FFFFFF",
+    "foreground": "#111113",
+    "primary": "#111113",
+    "primaryForeground": "#FFFFFF",
+    "codeForeground": "#B91C1C",
+    "sidebar": "#F6F7F9",
+    "card": "#F8F9FA",
+    "homeGlow": "#D7192114",
+    "border": "#11111317",
+    "cardBorder": "#1111131F",
+    "link": "#1D4ED8",
+    "success": "#15803D",
+    "warning": "#B45309",
+    "error": "#C81E1E"
+  },
+  "syntax": {
+    "comment": "#6B7280",
+    "keyword": "#111113",
+    "string": "#15803D",
+    "function": "#1D4ED8",
+    "number": "#B91C1C",
+    "className": "#374151"
+  }
+}

@@ -781,6 +781,50 @@ export const EXACT_DICT = {
   'Manual Order': '手动排序',
   'Archived Only': '仅看已归档',
   'Show in Sidebar': '在侧边栏显示',
+
+  // Antigravity 2.42.0 – 2.43.1 新增界面与官方中文残余漏翻补全（分区设置、增强文件查看器、工作区信任、浏览器拾取器、BYOK 与插件审查）
+  'Refreshing…': '正在刷新…',
+  'Language': '语言',
+  'Choose the display language for the Antigravity interface.': '选择 Antigravity 界面的显示语言。',
+  'System Default': '系统默认设置',
+  'Default (Mendel)': '默认引擎 (Mendel)',
+  'Manage your plan, model quota, and AI credits.': '管理你的订阅方案、模型配额与 AI 积分。',
+  'Configure model selection, orchestrator routing, and API keys.': '配置模型选择、编排器路由与 API 密钥。',
+  'Configure interface layout, chat input, app behavior, and workspace defaults.': '配置界面布局、对话输入、应用行为与工作区默认设置。',
+  'Control what the agent can access and run without asking for approval.': '控制智能体无需请求批准即可访问与执行的内容。',
+  'Configure voice mode and dictation preferences.': '配置语音模式与语音听写偏好。',
+  'Chat Input': '对话输入',
+  'Chat Layout': '对话布局',
+  'Context and quota indicator': '上下文与配额指示器',
+  'Context window indicator': '上下文窗口指示器',
+  'API Keys': 'API 密钥',
+  'Gemini API Key': 'Gemini API 密钥',
+  'Using your Gemini API key': '当前使用个人 Gemini API 密钥',
+  'Manage API Key': '管理 API 密钥',
+  'Delete key': '删除密钥',
+  'Relaunch': '重新启动',
+  'Inactive — Relaunch to apply': '未生效 — 重启后生效',
+  'Using previous key — Relaunch to update': '仍在使用旧密钥 — 重启后更新',
+  'Key still active — Relaunch to stop': '密钥仍在生效 — 重启后停用',
+  'Add to Chat': '添加到对话',
+  'Needs review': '待审查',
+  'Needs Review': '待审查',
+  'Show tool arguments': '展开工具参数',
+  'Hide tool arguments': '收起工具参数',
+  'Raw': '源码',
+  'Word Wrap': '自动换行',
+  'Toggle Word Wrap': '切换自动换行',
+  'Filter files...': '筛选文件...',
+  'Filter files…': '筛选文件…',
+  'Open File': '打开文件',
+  'Restricted Mode': '受限模式',
+  'Workspace Trust': '工作区信任',
+  'Trust Workspace': '信任此工作区',
+  'Trust Folder': '信任此文件夹',
+  'Untrusted Workspace': '未受信任的工作区',
+  'Load external image': '加载外部图片',
+  'Load image': '加载图片',
+  'Add account': '添加账号',
 };
 
 function zhDuration(raw) {
@@ -845,6 +889,8 @@ export const PATTERN_RULES = [
   { re: /^Add shortcut for\s+(.+)$/i, fn: (_, act) => `为「${act}」添加快捷键` },
   { re: /^Shortcut\s+(.+?)\s+for\s+(.+)$/i, fn: (_, key, act) => `「${act}」快捷键：${key}` },
   { re: /^(\d+)\s+excluded$/i, fn: (_, n) => `已排除 ${n} 项` },
+  { re: /^(\d+)\s+turns?$/i, fn: (_, n) => `${n} 轮对话` },
+  { re: /^Worked for (\d+)\s*h\s*(\d+)\s*m$/i, fn: (_, h, m) => `已耗时 ${h} 小时 ${m} 分钟` },
   { re: /^Select model,\s*current:\s*(.+?)\.\s*Applies to \/btw and messages sent after this turn\.?$/i, fn: (_, m) => `选择模型（当前：${m}；将应用于 /btw 与本轮后的消息）` },
   { re: /^Select model,\s*current:\s*(.+)$/i, fn: (_, m) => `选择模型（当前：${m}）` },
   { re: /^Agent permissions preset selector,\s*current:\s*(.+)$/i, fn: (_, p) => `智能体权限预设（当前：${p}）` },
@@ -877,11 +923,21 @@ export function translateUiString(raw) {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 260) return null;
   if (!/[A-Za-z]/.test(trimmed)) return null;
+  if (/，\s*\d+\s+turns?$/i.test(trimmed)) {
+    const leadMixed = raw.match(/^\s*/)?.[0] || '';
+    const tailMixed = raw.match(/\s*$/)?.[0] || '';
+    return `${leadMixed}${trimmed.replace(/(，\s*)(\d+)\s+turns?$/i, '$1$2 轮对话')}${tailMixed}`;
+  }
   if (/[\u4e00-\u9fff]/.test(trimmed)) {
     if (/^Updated\s+(?:\d|今天|昨天|刚刚)/i.test(trimmed)) {
       const leadMixed = raw.match(/^\s*/)?.[0] || '';
       const tailMixed = raw.match(/\s*$/)?.[0] || '';
       return `${leadMixed}${trimmed.replace(/^Updated\s+/i, '更新于 ')}${tailMixed}`;
+    }
+    if (/,\s*\d+\s+turns?$/i.test(trimmed)) {
+      const leadMixed = raw.match(/^\s*/)?.[0] || '';
+      const tailMixed = raw.match(/\s*$/)?.[0] || '';
+      return `${leadMixed}${trimmed.replace(/(,\s*)(\d+)\s+turns?$/i, '$1$2 轮对话')}${tailMixed}`;
     }
     return null;
   }

@@ -1,0 +1,42 @@
+{
+  "id": "agy-cn-ink-wash",
+  "label": "国风水墨 · 宣纸竹影",
+  "mode": "light",
+  "seeds": {
+    "background": "#F3F2EC",
+    "foreground": "#1C1E20",
+    "primary": "#A82420",
+    "primaryForeground": "#FFFFFF",
+    "codeForeground": "#8B221E",
+    "sidebar": "#ECEAE2",
+    "card": "#FAF9F5",
+    "homeGlow": "#B8292418",
+    "border": "#1C1E201F",
+    "cardBorder": "#1C1E2026",
+    "link": "#1E567A",
+    "success": "#1E6F43",
+    "warning": "#9A5B00",
+    "error": "#B82924"
+  },
+  "syntax": {
+    "comment": "#6E7378",
+    "keyword": "#A82420",
+    "string": "#1E6F43",
+    "function": "#1E567A",
+    "number": "#8A4B08",
+    "className": "#5B3256",
+    "operator": "#374151"
+  },
+  "wallpapers": {
+    "home": {
+      "src": "assets/wallpaper-ink-wash.svg",
+      "rendering": "auto",
+      "opacity": 0.92
+    },
+    "chat": {
+      "src": "assets/wallpaper-ink-wash.svg",
+      "rendering": "auto",
+      "opacity": 0.80
+    }
+  }
+}

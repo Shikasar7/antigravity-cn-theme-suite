@@ -87,8 +87,8 @@ export function computeAdventureBadges(stats = {}) {
 
 // 5h & 7d 滚动参考预算池（校准贴近 Google AI Pro 实测；悬停官方 View Usage 后还会自动被动 DOM 镜像对齐）
 const POOL_BUDGETS = {
-  geminiPro: { id: 'geminiPro', label: 'Gemini Pro / Neon', softTokenBudget: 7_600_000, weeklySoftTokenBudget: 48_000_000, color: '#9D7BF7' },
-  geminiFlash: { id: 'geminiFlash', label: 'Gemini Flash', softTokenBudget: 18_000_000, weeklySoftTokenBudget: 140_000_000, color: '#58C4DC' },
+  geminiPro: { id: 'geminiPro', label: 'Gemini Neon / Carbon', softTokenBudget: 7_600_000, weeklySoftTokenBudget: 48_000_000, color: '#9D7BF7' },
+  geminiFlash: { id: 'geminiFlash', label: 'Gemini Helium / Hydrogen', softTokenBudget: 18_000_000, weeklySoftTokenBudget: 140_000_000, color: '#58C4DC' },
   claude: { id: 'claude', label: 'Claude Pool', softTokenBudget: 6_500_000, weeklySoftTokenBudget: 42_000_000, color: '#5E9EFF' },
 };
 
@@ -111,11 +111,11 @@ export function classifyModelPool(modelId) {
   const m = String(modelId || '').toLowerCase();
   if (!m) return 'geminiPro';
   if (m.includes('claude') || /\bgpt\b|\bfable\b/.test(m)) return 'claude';
-  if (m.includes('flash') || m.includes('hydrogen') || m.includes('lite')) return 'geminiFlash';
+  if (m.includes('flash') || m.includes('hydrogen') || m.includes('helium') || m.includes('lite')) return 'geminiFlash';
   return 'geminiPro';
 }
 
-const QUOTA_ERROR_RE = /(?:resource[_\s-]?exhausted|resource\s+has\s+been\s+exhausted|insufficient[_\s-]?g1[_\s-]?credits(?:[_\s-]?balance)?|(?:ai\s+)?credits?\s+balance\s+is\s+too\s+low|(?:insufficient|not\s+enough)\s+(?:ai\s+)?credits?|\b(?:http|code|status)\s*429\b|exhausted\s+your\s+capacity|(?:individual\s+|model\s+)?quota\s+(?:exceeded|exhausted|depleted|reached|limit\s+exceeded)|(?:usage|rate|5[\s-]?h(?:our)?|weekly)\s+limit\s+(?:exceeded|reached|exhausted|hit)|(?:reached|hit|exceeded|exhausted)\s+(?:your\s+)?(?:[\w\s-]{0,24})?(?:quota|capacity|limit)|out\s+of\s+(?:quota|credits|capacity)|too\s+many\s+requests|额度已(?:用尽|耗尽)|配额已(?:用尽|耗尽)|额度不足|配额不足|积分不足|余额不足|达到(?:配额|额度|使用)上限|超出(?:配额|额度|速率)限制)/i;
+const QUOTA_ERROR_RE = /(?:resource[_\s-]?exhausted|resource\s+has\s+been\s+exhausted|insufficient[_\s-]?g1[_\s-]?credits(?:[_\s-]?balance)?|(?:ai\s+)?credits?\s+balance\s+is\s+too\s+low|(?:insufficient|not\s+enough)\s+(?:ai\s+)?credits?|\b(?:http|code|status)\s*429\b|exhausted\s+your\s+capacity|(?:individual\s+|model\s+)?quota\s+(?:exceeded|exhausted|depleted|reached|limit\s+exceeded)|(?:usage|rate|5[\s-]?h(?:our)?|weekly)\s+limit\s+(?:exceeded|reached|exhausted|hit)|(?:reached|hit|exceeded|exhausted)\s+(?:your\s+)?(?:[\w\s-]{0,24})?(?:quota|capacity|limit)|out\s+of\s+(?:quota|credits|capacity)|too\s+many\s+requests|(?:额度|配额|限额)已?(?:用尽|耗尽|用完)|(?:额度|配额|限额|积分|点数|余额)(?:不足|过低)|(?:已?达到|已达)\s*(?:5\s*小时|每周|本周|每日|模型|个人|您的|当前|速率|调用|使用|\s){0,4}(?:配额|额度|限额|上限|限制)|超出(?:配额|额度|限额|速率)(?:限制|上限)?)/i;
 
 const PURE_DURATION_RE = /^[\s<]*(?:\d+\s*(?:天|days?|d(?![a-z])|小时|hours?|hrs?|h(?![a-z])|分钟|minutes?|mins?|m(?!s\b|[a-z])|秒钟?|seconds?|secs?|s(?![a-z]))[\s,]*)+$/i;
 
